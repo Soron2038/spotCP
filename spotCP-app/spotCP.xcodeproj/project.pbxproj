@@ -17,6 +17,8 @@
 		AA00002C0000000000000001 /* TransferState.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA00002D0000000000000001 /* TransferState.swift */; };
 		AA00002E0000000000000001 /* TransferProgressView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA00002F0000000000000001 /* TransferProgressView.swift */; };
 		AA0000300000000000000001 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000310000000000000001 /* SettingsView.swift */; };
+		AA0000320000000000000001 /* ConnectionHistoryManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000330000000000000001 /* ConnectionHistoryManager.swift */; };
+		AA0000340000000000000001 /* KeychainManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000350000000000000001 /* KeychainManager.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -32,6 +34,8 @@
 		AA00002D0000000000000001 /* TransferState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TransferState.swift; sourceTree = "<group>"; };
 		AA00002F0000000000000001 /* TransferProgressView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TransferProgressView.swift; sourceTree = "<group>"; };
 		AA0000310000000000000001 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
+		AA0000330000000000000001 /* ConnectionHistoryManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectionHistoryManager.swift; sourceTree = "<group>"; };
+		AA0000350000000000000001 /* KeychainManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainManager.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -64,6 +68,8 @@
 				AA00002D0000000000000001 /* TransferState.swift */,
 				AA00002F0000000000000001 /* TransferProgressView.swift */,
 				AA0000310000000000000001 /* SettingsView.swift */,
+				AA0000330000000000000001 /* ConnectionHistoryManager.swift */,
+				AA0000350000000000000001 /* KeychainManager.swift */,
 				AA00002B0000000000000001 /* Generated */,
 				AA0000060000000000000001 /* Assets.xcassets */,
 				AA0000080000000000000001 /* spotCP.entitlements */,
@@ -165,6 +171,8 @@
 				AA00002C0000000000000001 /* TransferState.swift in Sources */,
 				AA00002E0000000000000001 /* TransferProgressView.swift in Sources */,
 				AA0000300000000000000001 /* SettingsView.swift in Sources */,
+				AA0000320000000000000001 /* ConnectionHistoryManager.swift in Sources */,
+				AA0000340000000000000001 /* KeychainManager.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

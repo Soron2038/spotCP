@@ -17,6 +17,7 @@ class AppState: ObservableObject {
     // Password authentication
     @Published var needsPassword: Bool = false
     @Published var password: String = ""
+    @Published var savePasswordToKeychain: Bool = false
     
     // Active transfers
     @Published var activeTransfers: [TransferState] = []
@@ -54,11 +55,20 @@ class AppState: ObservableObject {
             needsPassword = false
             currentPath = "/"
             
+            // Save to connection history
+            ConnectionHistoryManager.shared.saveConnection(connectionString)
+            
             // Load initial directory
             await loadDirectory(path: currentPath)
         } catch let error as SftpError {
             // Check if auth failed - need password
             if case .AuthenticationFailed = error {
+                // Check if we have a saved password in Keychain
+                if let savedPassword = KeychainManager.shared.getPassword(for: connectionString) {
+                    password = savedPassword
+                    await connectUsingPassword()
+                    return
+                }
                 needsPassword = true
                 errorMessage = nil
             } else {
@@ -87,13 +97,25 @@ class AppState: ObservableObject {
         isLoading = true
         errorMessage = nil
         
+        let passwordToSave = password // Keep for potential Keychain save
+        
         do {
             // Use the global UniFFI function
             sftpSession = try connectWithPassword(connectionString: connectionString, password: password)
             isConnected = true
             needsPassword = false
-            password = "" // Clear password from memory
             currentPath = "/"
+            
+            // Save to connection history
+            ConnectionHistoryManager.shared.saveConnection(connectionString)
+            
+            // Save password to Keychain if requested
+            if savePasswordToKeychain {
+                _ = KeychainManager.shared.savePassword(passwordToSave, for: connectionString)
+                savePasswordToKeychain = false
+            }
+            
+            password = "" // Clear password from memory
             
             // Load initial directory
             await loadDirectory(path: currentPath)

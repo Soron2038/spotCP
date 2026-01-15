@@ -482,7 +482,7 @@ struct OverlayContentView: View {
                 newHeight += CGFloat(activeCount) * 60
             }
         } else if appState.needsPassword {
-            newHeight = 120
+            newHeight = 140 // Extra space for keychain checkbox
         }
         
         window?.updateHeight(newHeight)
@@ -496,37 +496,55 @@ struct PasswordEntryView: View {
     @FocusState private var isPasswordFocused: Bool
     
     var body: some View {
-        HStack(spacing: 16) {
-            Image(systemName: "key.fill")
-                .font(.system(size: 18))
-                .foregroundColor(Color(nsColor: .tertiaryLabelColor))
-            
-            SecureField("Passwort für \(appState.connectionString)", text: $appState.password)
-                .textFieldStyle(.plain)
-                .font(.system(size: 16))
-                .focused($isPasswordFocused)
-                .onSubmit {
-                    Task {
-                        await appState.connectUsingPassword()
+        VStack(spacing: 8) {
+            HStack(spacing: 16) {
+                Image(systemName: "key.fill")
+                    .font(.system(size: 18))
+                    .foregroundColor(Color(nsColor: .tertiaryLabelColor))
+                
+                SecureField("Passwort für \(appState.connectionString)", text: $appState.password)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 16))
+                    .focused($isPasswordFocused)
+                    .onSubmit {
+                        Task {
+                            await appState.connectUsingPassword()
+                        }
                     }
+                
+                if appState.isLoading {
+                    ProgressView()
+                        .scaleEffect(0.7)
+                } else {
+                    Button(action: {
+                        appState.cancelPasswordEntry()
+                    }) {
+                        Text("Abbrechen")
+                            .font(.system(size: 12))
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundColor(Color(nsColor: .secondaryLabelColor))
                 }
+            }
             
-            if appState.isLoading {
-                ProgressView()
-                    .scaleEffect(0.7)
-            } else {
-                Button(action: {
-                    appState.cancelPasswordEntry()
-                }) {
-                    Text("Abbrechen")
-                        .font(.system(size: 12))
+            // Keychain save option
+            HStack {
+                Spacer()
+                    .frame(width: 38) // Align with text field
+                
+                Toggle(isOn: $appState.savePasswordToKeychain) {
+                    Text("Passwort im Schlüsselbund speichern")
+                        .font(.system(size: 11))
+                        .foregroundColor(Color(nsColor: .secondaryLabelColor))
                 }
-                .buttonStyle(.plain)
-                .foregroundColor(Color(nsColor: .secondaryLabelColor))
+                .toggleStyle(.checkbox)
+                .controlSize(.small)
+                
+                Spacer()
             }
         }
         .padding(.horizontal, 20)
-        .padding(.vertical, 14)
+        .padding(.vertical, 12)
         .onAppear {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
                 isPasswordFocused = true
