@@ -76,7 +76,7 @@ class AppState: ObservableObject {
             }
             isConnected = false
         } catch {
-            errorMessage = "Verbindungsfehler: \(error.localizedDescription)"
+            setError("Verbindungsfehler: \(error.localizedDescription)")
             isConnected = false
         }
         
@@ -123,7 +123,7 @@ class AppState: ObservableObject {
             handleError(error)
             isConnected = false
         } catch {
-            errorMessage = "Verbindungsfehler: \(error.localizedDescription)"
+            setError("Verbindungsfehler: \(error.localizedDescription)")
             isConnected = false
         }
         
@@ -163,7 +163,7 @@ class AppState: ObservableObject {
         } catch let error as SftpError {
             handleError(error)
         } catch {
-            errorMessage = "Fehler beim Laden: \(error.localizedDescription)"
+            setError("Fehler beim Laden: \(error.localizedDescription)")
         }
         
         isLoading = false
@@ -223,7 +223,7 @@ class AppState: ObservableObject {
         } catch let err as SftpError {
             handleError(err)
         } catch {
-            errorMessage = "Vorschau fehlgeschlagen: \(error.localizedDescription)"
+            setError("Vorschau fehlgeschlagen: \(error.localizedDescription)")
         }
     }
     
@@ -543,20 +543,32 @@ class AppState: ObservableObject {
     private func handleError(_ error: SftpError) {
         switch error {
         case .ConnectionFailed(let message):
-            errorMessage = "Verbindung fehlgeschlagen: \(message)"
+            setError("Verbindung fehlgeschlagen: \(message)")
         case .AuthenticationFailed(let message):
-            errorMessage = "Authentifizierung fehlgeschlagen: \(message)"
+            setError("Authentifizierung fehlgeschlagen: \(message)")
         case .PathNotFound(let message):
-            errorMessage = "Pfad nicht gefunden: \(message)"
+            setError("Pfad nicht gefunden: \(message)")
         case .PermissionDenied(let message):
-            errorMessage = "Zugriff verweigert: \(message)"
+            setError("Zugriff verweigert: \(message)")
         case .IoError(let message):
-            errorMessage = "I/O Fehler: \(message)"
+            setError("I/O Fehler: \(message)")
         case .InvalidPath(let message):
-            errorMessage = "Ungültiger Pfad: \(message)"
+            setError("Ungültiger Pfad: \(message)")
         case .Cancelled:
-            // Don't show error for user-initiated cancellation
+            // Don't show error or shake for user-initiated cancellation
             break
         }
     }
+    
+    /// Sets error message and triggers shake animation
+    private func setError(_ message: String) {
+        errorMessage = message
+        NotificationCenter.default.post(name: .connectionError, object: nil)
+    }
+}
+
+// MARK: - Notifications
+
+extension Notification.Name {
+    static let connectionError = Notification.Name("connectionError")
 }

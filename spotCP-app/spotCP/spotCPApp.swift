@@ -20,6 +20,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     var overlayWindow: OverlayWindow?
     var statusItem: NSStatusItem?
     private var hotkeyObserver: Any?
+    private var toggleMenuItem: NSMenuItem?
     
     func applicationDidFinishLaunching(_ notification: Notification) {
         setupMenuBarIcon()
@@ -41,9 +42,15 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         // Create menu
         let menu = NSMenu()
         
-        let showItem = NSMenuItem(title: "Overlay ein-/ausblenden", action: #selector(toggleOverlay), keyEquivalent: "s")
-        showItem.keyEquivalentModifierMask = [.command, .shift]
-        menu.addItem(showItem)
+        // Store reference to update hotkey display dynamically
+        let config = SettingsManager.shared.hotkeyConfig
+        toggleMenuItem = NSMenuItem(
+            title: "Overlay ein-/ausblenden",
+            action: #selector(toggleOverlay),
+            keyEquivalent: config.keyEquivalent
+        )
+        toggleMenuItem?.keyEquivalentModifierMask = config.keyEquivalentModifierMask
+        menu.addItem(toggleMenuItem!)
         
         menu.addItem(NSMenuItem.separator())
         
@@ -67,6 +74,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             queue: .main
         ) { [weak self] _ in
             self?.updateHotkeyRegistration()
+            self?.updateMenuHotkeyDisplay()
         }
     }
     
@@ -82,6 +90,17 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             }
         } else {
             HotkeyManager.shared.unregister()
+        }
+    }
+    
+    private func updateMenuHotkeyDisplay() {
+        let settings = SettingsManager.shared
+        if settings.globalHotkeyEnabled {
+            toggleMenuItem?.keyEquivalent = settings.hotkeyConfig.keyEquivalent
+            toggleMenuItem?.keyEquivalentModifierMask = settings.hotkeyConfig.keyEquivalentModifierMask
+        } else {
+            toggleMenuItem?.keyEquivalent = ""
+            toggleMenuItem?.keyEquivalentModifierMask = []
         }
     }
     
@@ -165,10 +184,20 @@ class OverlayWindow: NSPanel {
             name: .triggerDownload,
             object: nil
         )
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(handleConnectionError),
+            name: .connectionError,
+            object: nil
+        )
     }
     
     @objc private func handleDownloadNotification() {
         promptAndDownloadSelected()
+    }
+    
+    @objc private func handleConnectionError() {
+        shake()
     }
     
     private func setupKeyboardShortcuts() {
@@ -344,25 +373,40 @@ class OverlayWindow: NSPanel {
     
     func show() {
         alphaValue = 0
+        
+        // Start slightly scaled down
+        if let contentView = contentView {
+            contentView.wantsLayer = true
+            contentView.layer?.anchorPoint = CGPoint(x: 0.5, y: 0.5)
+            contentView.layer?.position = CGPoint(x: contentView.bounds.midX, y: contentView.bounds.midY)
+            contentView.layer?.transform = CATransform3DMakeScale(0.95, 0.95, 1.0)
+        }
+        
         makeKeyAndOrderFront(nil)
         NSApplication.shared.activate(ignoringOtherApps: true)
         
-        // Animate in
+        // Animate in: Fade + Scale (0.95 → 1.0), 150ms, easeOut
         NSAnimationContext.runAnimationGroup { context in
             context.duration = 0.15
             context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            context.allowsImplicitAnimation = true
             self.animator().alphaValue = 1
+            self.contentView?.layer?.transform = CATransform3DIdentity
         }
     }
     
     func hide() {
-        // Animate out
+        // Animate out: Fade + Scale (1.0 → 0.95), 120ms, easeIn
         NSAnimationContext.runAnimationGroup({ context in
             context.duration = 0.12
             context.timingFunction = CAMediaTimingFunction(name: .easeIn)
+            context.allowsImplicitAnimation = true
             self.animator().alphaValue = 0
+            self.contentView?.layer?.transform = CATransform3DMakeScale(0.95, 0.95, 1.0)
         }, completionHandler: {
             self.orderOut(nil)
+            // Reset transform for next show
+            self.contentView?.layer?.transform = CATransform3DIdentity
         })
     }
     
@@ -383,6 +427,29 @@ class OverlayWindow: NSPanel {
             height: height
         )
         setFrame(newFrame, display: true, animate: true)
+    }
+    
+    /// Shake animation for errors - 3x horizontal shake, 300ms total
+    func shake() {
+        let originalX = frame.origin.x
+        let shakeDistance: CGFloat = 10
+        let shakeDuration: TimeInterval = 0.05 // 50ms per movement, 6 movements = 300ms
+        
+        // Sequence: right, left, right, left, right, center
+        let sequence: [CGFloat] = [shakeDistance, -shakeDistance, shakeDistance, -shakeDistance, shakeDistance, 0]
+        
+        var delay: TimeInterval = 0
+        for offset in sequence {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                guard let self = self else { return }
+                NSAnimationContext.runAnimationGroup { context in
+                    context.duration = shakeDuration
+                    context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+                    self.animator().setFrameOrigin(NSPoint(x: originalX + offset, y: self.frame.origin.y))
+                }
+            }
+            delay += shakeDuration
+        }
     }
     
     private func confirmAndDisconnect() {
