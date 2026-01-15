@@ -24,6 +24,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         setupMenuBarIcon()
         setupGlobalHotkey()
+        setupApplicationMenu()
         setupOverlayWindow()
     }
     
@@ -63,6 +64,26 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     
     @objc func toggleOverlay() {
         overlayWindow?.toggle()
+    }
+    
+    private func setupApplicationMenu() {
+        // Create a minimal, hidden main menu so key equivalents like ⌘D work reliably
+        let mainMenu = NSMenu()
+        let appMenuItem = NSMenuItem()
+        mainMenu.addItem(appMenuItem)
+        
+        let appMenu = NSMenu()
+        appMenu.addItem(NSMenuItem(title: "Download…", action: #selector(downloadAction), keyEquivalent: "d"))
+        appMenu.addItem(NSMenuItem(title: "Upload…", action: nil, keyEquivalent: "u"))
+        appMenu.addItem(NSMenuItem.separator())
+        appMenu.addItem(NSMenuItem(title: "Beenden", action: #selector(quitApp), keyEquivalent: "q"))
+        
+        appMenuItem.submenu = appMenu
+        NSApplication.shared.mainMenu = mainMenu
+    }
+    
+    @objc func downloadAction() {
+        overlayWindow?.promptAndDownloadSelected()
     }
     
     @objc func showOverlay() {
@@ -138,25 +159,50 @@ class OverlayWindow: NSPanel {
                 case 125: // Down
                     Task { @MainActor in self.appState.moveSelectionDown() }
                     return nil
-                case 36: // Return
-                    Task { @MainActor in await self.appState.openDirectory(at: self.appState.selectedIndex) }
+                case 36: // Return -> open or preview
+                    Task { @MainActor in await self.appState.openOrPreview(at: self.appState.selectedIndex) }
                     return nil
-                case 49: // Space - same as Return
-                    Task { @MainActor in await self.appState.openDirectory(at: self.appState.selectedIndex) }
+                case 49: // Space -> open or preview
+                    Task { @MainActor in await self.appState.openOrPreview(at: self.appState.selectedIndex) }
                     return nil
-                case 51: // Backspace
-                    Task { @MainActor in await self.appState.navigateUp() }
-                    return nil
+                case 2: // D key (without command) - ignore
+                    break
+                // case 51 handled by focused control (e.g., search field). ESC navigates up.
                 default:
                     // ⌘↑
                     if event.modifierFlags.contains(.command) && event.keyCode == 126 {
                         Task { @MainActor in await self.appState.navigateUp() }
                         return nil
                     }
+                    // ⌘D - download to chosen folder
+                    if event.modifierFlags.contains(.command), let chars = event.charactersIgnoringModifiers?.lowercased(), chars == "d" {
+                        self.promptAndDownloadSelected()
+                        return nil
+                    }
                 }
             }
             
             return event
+        }
+    }
+    
+    @objc func promptAndDownloadSelected() {
+        guard appState.isConnected, appState.selectedIndex >= 0 else {
+            NSSound.beep()
+            return
+        }
+        let panel = NSOpenPanel()
+        panel.message = "Zielordner für Download wählen"
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = false
+        panel.canCreateDirectories = true
+        panel.prompt = "Wählen"
+        
+        if panel.runModal() == .OK, let url = panel.url {
+            Task { @MainActor in
+                await self.appState.downloadSelected(toDirectory: url)
+            }
         }
     }
     

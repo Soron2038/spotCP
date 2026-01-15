@@ -103,6 +103,91 @@ impl SftpSession {
         self.list_directory_impl(path)
     }
     
+    /// Download a single file to local_path (including filename)
+    pub fn download_file(&self, remote_path: String, local_path: String) -> Result<(), SftpError> {
+        use std::fs::File;
+        use std::io::{copy, Read, Write};
+        use std::path::PathBuf;
+        
+        let guard = self.inner.lock()
+            .map_err(|e| SftpError::IoError(format!("Failed to lock session: {}", e)))?;
+        let inner = guard.as_ref()
+            .ok_or_else(|| SftpError::ConnectionFailed("Session not connected".to_string()))?;
+        
+        let remote = Path::new(&remote_path);
+        let mut remote_file = inner.sftp.open(remote)
+            .map_err(|e| SftpError::IoError(format!("Failed to open remote file {}: {}", remote_path, e)))?;
+        
+        // Ensure local parent dir exists
+        let local = PathBuf::from(&local_path);
+        if let Some(parent) = local.parent() {
+            std::fs::create_dir_all(parent)
+                .map_err(|e| SftpError::IoError(format!("Failed to create local dir {}: {}", parent.display(), e)))?;
+        }
+        let mut local_file = File::create(&local)
+            .map_err(|e| SftpError::IoError(format!("Failed to create local file {}: {}", local.display(), e)))?;
+        
+        copy(&mut remote_file, &mut local_file)
+            .map_err(|e| SftpError::IoError(format!("Copy failed {} -> {}: {}", remote.display(), local.display(), e)))?;
+        
+        local_file.flush().ok();
+        Ok(())
+    }
+    
+    /// Recursively download a directory
+    pub fn download_directory(&self, remote_path: String, local_dir: String) -> Result<(), SftpError> {
+        use std::path::{PathBuf};
+        
+        let guard = self.inner.lock()
+            .map_err(|e| SftpError::IoError(format!("Failed to lock session: {}", e)))?;
+        let inner = guard.as_ref()
+            .ok_or_else(|| SftpError::ConnectionFailed("Session not connected".to_string()))?;
+        
+        let remote_root = Path::new(&remote_path);
+        let local_root = PathBuf::from(&local_dir);
+        
+        std::fs::create_dir_all(&local_root)
+            .map_err(|e| SftpError::IoError(format!("Failed to create local dir {}: {}", local_root.display(), e)))?;
+        
+        fn recurse(sftp: &ssh2::Sftp, remote_dir: &Path, local_dir: &std::path::Path) -> Result<(), SftpError> {
+            let entries = sftp.readdir(remote_dir)
+                .map_err(|e| SftpError::IoError(format!("Failed to read dir {}: {}", remote_dir.display(), e)))?;
+            
+            for (path, stat) in entries {
+                let name: String = path.file_name().and_then(|n| n.to_str()).unwrap_or("").to_string();
+                if name == "." || name == ".." { continue; }
+                
+                let remote_child = path;
+                let local_child = local_dir.join(&name);
+                
+                if stat.is_dir() {
+                    std::fs::create_dir_all(&local_child)
+                        .map_err(|e| SftpError::IoError(format!("Failed to create local dir {}: {}", local_child.display(), e)))?;
+                    recurse(sftp, &remote_child, &local_child)?;
+                } else if stat.is_file() {
+                    // download file
+                    let mut r = sftp.open(&remote_child)
+                        .map_err(|e| SftpError::IoError(format!("Failed to open remote file {}: {}", remote_child.display(), e)))?;
+                    let mut w = std::fs::File::create(&local_child)
+                        .map_err(|e| SftpError::IoError(format!("Failed to create local file {}: {}", local_child.display(), e)))?;
+                    std::io::copy(&mut r, &mut w)
+                        .map_err(|e| SftpError::IoError(format!("Copy failed {} -> {}: {}", remote_child.display(), local_child.display(), e)))?;
+                } else {
+                    // treat as symlink or other -> try open and copy
+                    let mut r = sftp.open(&remote_child)
+                        .map_err(|e| SftpError::IoError(format!("Failed to open remote entry {}: {}", remote_child.display(), e)))?;
+                    let mut w = std::fs::File::create(&local_child)
+                        .map_err(|e| SftpError::IoError(format!("Failed to create local file {}: {}", local_child.display(), e)))?;
+                    std::io::copy(&mut r, &mut w)
+                        .map_err(|e| SftpError::IoError(format!("Copy failed {} -> {}: {}", remote_child.display(), local_child.display(), e)))?;
+                }
+            }
+            Ok(())
+        }
+        
+        recurse(&inner.sftp, remote_root, &local_root)
+    }
+    
     pub fn connection_string(&self) -> String {
         self.connection_string.clone()
     }

@@ -11,6 +11,9 @@ class AppState: ObservableObject {
     @Published var isLoading: Bool = false
     @Published var selectedIndex: Int = 0
     
+    // Search within current directory when connected
+    @Published var searchQuery: String = ""
+    
     // Password authentication
     @Published var needsPassword: Bool = false
     @Published var password: String = ""
@@ -117,7 +120,8 @@ class AppState: ObservableObject {
         do {
             entries = try session.listDirectory(path: path)
             currentPath = path
-            selectedIndex = 0
+            // Reset selection: include parent '..' as -1 when not root
+            resetSelectionForCurrentState()
         } catch let error as SftpError {
             handleError(error)
         } catch {
@@ -133,24 +137,93 @@ class AppState: ObservableObject {
             await navigateUp()
             return
         }
-        guard index < entries.count else { return }
-        let entry = entries[index]
-        
-        guard entry.entryType == .directory else {
+        guard index < visibleEntries.count else { return }
+        let entry = visibleEntries[index]
+        guard entry.entryType == .directory else { return }
+        searchQuery = ""
+        let newPath = joinRemotePath(name: entry.name)
+        await loadDirectory(path: newPath)
+    }
+    
+    // Open directory or preview file depending on entry type
+    func openOrPreview(at index: Int) async {
+        if index < 0 {
+            await navigateUp()
             return
         }
+        guard index < entries.count else { return }
+        let entry = entries[index]
+        if entry.entryType == .directory {
+            await openDirectory(at: index)
+        } else {
+            await previewFile(at: index)
+        }
+    }
+    
+    private func joinRemotePath(name: String) -> String {
+        return currentPath.hasSuffix("/") ? "\(currentPath)\(name)" : "\(currentPath)/\(name)"
+    }
+    
+    // MARK: - Preview (download to temp and open)
+    func previewFile(at index: Int) async {
+        guard let session = sftpSession else { return }
+        guard index >= 0 && index < entries.count else { return }
+        let entry = entries[index]
+        guard entry.entryType == .file else { return }
         
-        let newPath = currentPath.hasSuffix("/") 
-            ? "\(currentPath)\(entry.name)"
-            : "\(currentPath)/\(entry.name)"
+        isLoading = true
+        defer { isLoading = false }
         
-        await loadDirectory(path: newPath)
+        let remotePath = joinRemotePath(name: entry.name)
+        let tmpBase = FileManager.default.temporaryDirectory
+            .appendingPathComponent("spotCP-Preview", isDirectory: true)
+        do {
+            try FileManager.default.createDirectory(at: tmpBase, withIntermediateDirectories: true)
+            let destURL = tmpBase.appendingPathComponent(entry.name)
+            try session.downloadFile(remotePath: remotePath, localPath: destURL.path)
+            NSWorkspace.shared.open(destURL)
+        } catch let err as SftpError {
+            handleError(err)
+        } catch {
+            errorMessage = "Vorschau fehlgeschlagen: \(error.localizedDescription)"
+        }
+    }
+    
+    // MARK: - Download selected entry to directory
+    func downloadSelected(toDirectory destination: URL) async {
+        guard let session = sftpSession else { return }
+        guard selectedIndex >= 0 && selectedIndex < visibleEntries.count else { return }
+        let entry = visibleEntries[selectedIndex]
+        
+        isLoading = true
+        defer { isLoading = false }
+        
+        if entry.entryType == .directory {
+            let localDir = destination.appendingPathComponent(entry.name, isDirectory: true)
+            do {
+                try session.downloadDirectory(remotePath: joinRemotePath(name: entry.name), localDir: localDir.path)
+            } catch let err as SftpError {
+                handleError(err)
+            } catch {
+                errorMessage = "Download fehlgeschlagen: \(error.localizedDescription)"
+            }
+        } else {
+            let localPath = destination.appendingPathComponent(entry.name).path
+            do {
+                try session.downloadFile(remotePath: joinRemotePath(name: entry.name), localPath: localPath)
+            } catch let err as SftpError {
+                handleError(err)
+            } catch {
+                errorMessage = "Download fehlgeschlagen: \(error.localizedDescription)"
+            }
+        }
     }
     
     func navigateUp() async {
         guard currentPath != "/" else { return }
         
         let components = currentPath.split(separator: "/")
+        searchQuery = ""
         if components.count > 1 {
             let parentPath = "/" + components.dropLast().joined(separator: "/")
             await loadDirectory(path: parentPath)
@@ -171,13 +244,33 @@ class AppState: ObservableObject {
     
     func moveSelectionDown() {
         // from '..' go to first item 0
-        let maxIndex = max(entries.count - 1, (currentPath == "/" ? 0 : -1))
+        let count = visibleEntries.count
+        let maxIndex = max(count - 1, (currentPath == "/" ? 0 : -1))
         if selectedIndex < maxIndex {
             selectedIndex += 1
         }
     }
     
     // MARK: - Error Handling
+    
+    // MARK: - Visible Entries (search)
+    
+    var visibleEntries: [RemoteEntry] {
+        guard !searchQuery.isEmpty, isConnected else { return entries }
+        let q = searchQuery.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: .current)
+        return entries.filter { e in
+            e.name.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: .current).contains(q)
+        }
+    }
+    
+    func resetSelectionForCurrentState() {
+        // If there are visible entries after filter, select first item, otherwise '..' or 0
+        if !visibleEntries.isEmpty {
+            selectedIndex = 0
+        } else {
+            selectedIndex = (currentPath == "/") ? 0 : -1
+        }
+    }
     
     private func handleError(_ error: SftpError) {
         switch error {

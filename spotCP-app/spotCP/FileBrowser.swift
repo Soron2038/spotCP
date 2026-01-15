@@ -29,7 +29,7 @@ struct FileBrowser: View {
                         }
                         
                         // Entries
-                        ForEach(Array(appState.entries.enumerated()), id: \.offset) { index, entry in
+                        ForEach(Array(appState.visibleEntries.enumerated()), id: \.offset) { index, entry in
                             FileRow(
                                 entry: entry,
                                 isSelected: index == appState.selectedIndex
@@ -37,11 +37,9 @@ struct FileBrowser: View {
                             .id(index)
                             .contentShape(Rectangle())
                             .onTapGesture(count: 2) {
-                                // Double-click to open
-                                if entry.entryType == .directory {
-                                    Task {
-                                        await appState.openDirectory(at: index)
-                                    }
+                                // Double-click: open folder or preview file
+                                Task {
+                                    await appState.openOrPreview(at: index)
                                 }
                             }
                             .onTapGesture(count: 1) {
@@ -114,7 +112,7 @@ struct BreadcrumbBar: View {
             Spacer()
             
             // Item count
-            Text("\(appState.entries.count) Objekte")
+            Text("\(appState.visibleEntries.count) Objekte")
                 .font(.system(size: 11))
                 .foregroundColor(Color(nsColor: .tertiaryLabelColor))
         }

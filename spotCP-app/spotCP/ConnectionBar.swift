@@ -7,22 +7,31 @@ struct ConnectionBar: View {
     var body: some View {
         HStack(spacing: 16) {
             // Magnifying glass icon like Spotlight
-            Image(systemName: "magnifyingglass")
+            Image(systemName: appState.isConnected ? "magnifyingglass" : "bolt.horizontal.circle")
                 .font(.system(size: 22, weight: .light))
                 .foregroundColor(Color(nsColor: .tertiaryLabelColor))
             
-            // Connection input field
-            TextField("user@host oder user@host:port", text: $appState.connectionString)
-                .textFieldStyle(.plain)
-                .font(.system(size: 22, weight: .light))
-                .foregroundColor(Color(nsColor: .labelColor))
-                .focused($isFocused)
-                .disabled(appState.isConnected)
-                .onSubmit {
-                    Task {
-                        await appState.connectToServer()
+            if appState.isConnected {
+                // Search field when connected
+                TextField("Suchen…", text: $appState.searchQuery)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 22, weight: .light))
+                    .foregroundColor(Color(nsColor: .labelColor))
+                    .focused($isFocused)
+                    .onChange(of: appState.searchQuery) { _ in
+                        appState.resetSelectionForCurrentState()
                     }
-                }
+            } else {
+                // Connection input field
+                TextField("user@host oder user@host:port", text: $appState.connectionString)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 22, weight: .light))
+                    .foregroundColor(Color(nsColor: .labelColor))
+                    .focused($isFocused)
+                    .onSubmit {
+                        Task { await appState.connectToServer() }
+                    }
+            }
             
             Spacer()
             

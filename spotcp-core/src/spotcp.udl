@@ -15,6 +15,14 @@ interface SftpSession {
     [Throws=SftpError]
     sequence<RemoteEntry> list_directory(string path);
     
+    // Downloads a single file to local_path (including filename)
+    [Throws=SftpError]
+    void download_file(string remote_path, string local_path);
+    
+    // Recursively downloads a directory to local_dir (directory will be created if missing)
+    [Throws=SftpError]
+    void download_directory(string remote_path, string local_dir);
+    
     string connection_string();
     boolean is_connected();
 };
