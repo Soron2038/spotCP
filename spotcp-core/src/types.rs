@@ -54,6 +54,9 @@ pub enum SftpError {
     
     #[error("Invalid path: {0}")]
     InvalidPath(String),
+    
+    #[error("Cancelled: {0}")]
+    Cancelled(String),
 }
 
 impl From<std::io::Error> for SftpError {

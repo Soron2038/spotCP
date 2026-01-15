@@ -209,9 +209,7 @@ class OverlayWindow: NSPanel {
         panel.prompt = "Wählen"
         
         if panel.runModal() == .OK, let url = panel.url {
-            Task { @MainActor in
-                await self.appState.downloadSelected(toDirectory: url)
-            }
+            self.appState.downloadSelected(toDirectory: url)
         }
     }
     
@@ -224,9 +222,7 @@ class OverlayWindow: NSPanel {
         panel.allowsMultipleSelection = true
         panel.prompt = "Hochladen"
         if panel.runModal() == .OK {
-            Task { @MainActor in
-                await self.appState.upload(items: panel.urls)
-            }
+            self.appState.upload(items: panel.urls)
         }
     }
     
@@ -374,6 +370,14 @@ struct OverlayContentView: View {
                     .opacity(0.3)
                 
                 FileBrowser(appState: appState)
+                
+                // Active transfers progress
+                if appState.hasActiveTransfers {
+                    Divider()
+                        .opacity(0.3)
+                    
+                    TransferListView(transfers: appState.activeTransfers)
+                }
             }
             
             // Error message
@@ -412,17 +416,25 @@ struct OverlayContentView: View {
         .onChange(of: appState.needsPassword) { _ in
             updateWindowHeight()
         }
+        .onChange(of: appState.activeTransfers.count) { _ in
+            updateWindowHeight()
+        }
     }
     
     private func updateWindowHeight() {
-        let newHeight: CGFloat
+        var newHeight: CGFloat = 60
+        
         if appState.isConnected {
             newHeight = 400
+            // Add space for active transfers
+            let activeCount = appState.activeTransfers.filter { !$0.isComplete }.count
+            if activeCount > 0 {
+                newHeight += CGFloat(activeCount) * 60
+            }
         } else if appState.needsPassword {
             newHeight = 120
-        } else {
-            newHeight = 60
         }
+        
         window?.updateHeight(newHeight)
     }
 }

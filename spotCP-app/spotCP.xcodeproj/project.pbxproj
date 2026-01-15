@@ -14,6 +14,8 @@
 		AA0000250000000000000001 /* ConnectionBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000260000000000000001 /* ConnectionBar.swift */; };
 		AA0000270000000000000001 /* FileBrowser.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000280000000000000001 /* FileBrowser.swift */; };
 		AA0000290000000000000001 /* spotcp.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA00002A0000000000000001 /* spotcp.swift */; };
+		AA00002C0000000000000001 /* TransferState.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA00002D0000000000000001 /* TransferState.swift */; };
+		AA00002E0000000000000001 /* TransferProgressView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA00002F0000000000000001 /* TransferProgressView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -26,6 +28,8 @@
 		AA0000260000000000000001 /* ConnectionBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectionBar.swift; sourceTree = "<group>"; };
 		AA0000280000000000000001 /* FileBrowser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileBrowser.swift; sourceTree = "<group>"; };
 		AA00002A0000000000000001 /* spotcp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = spotcp.swift; sourceTree = "<group>"; };
+		AA00002D0000000000000001 /* TransferState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TransferState.swift; sourceTree = "<group>"; };
+		AA00002F0000000000000001 /* TransferProgressView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TransferProgressView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -55,6 +59,8 @@
 				AA0000240000000000000001 /* AppState.swift */,
 				AA0000260000000000000001 /* ConnectionBar.swift */,
 				AA0000280000000000000001 /* FileBrowser.swift */,
+				AA00002D0000000000000001 /* TransferState.swift */,
+				AA00002F0000000000000001 /* TransferProgressView.swift */,
 				AA00002B0000000000000001 /* Generated */,
 				AA0000060000000000000001 /* Assets.xcassets */,
 				AA0000080000000000000001 /* spotCP.entitlements */,
@@ -153,6 +159,8 @@
 				AA0000250000000000000001 /* ConnectionBar.swift in Sources */,
 				AA0000270000000000000001 /* FileBrowser.swift in Sources */,
 				AA0000290000000000000001 /* spotcp.swift in Sources */,
+				AA00002C0000000000000001 /* TransferState.swift in Sources */,
+				AA00002E0000000000000001 /* TransferProgressView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

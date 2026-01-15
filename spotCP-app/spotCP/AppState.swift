@@ -18,6 +18,9 @@ class AppState: ObservableObject {
     @Published var needsPassword: Bool = false
     @Published var password: String = ""
     
+    // Active transfers
+    @Published var activeTransfers: [TransferState] = []
+    
     private var sftpSession: SftpSession?
     
     // MARK: - Connection Management
@@ -189,65 +192,172 @@ class AppState: ObservableObject {
         }
     }
     
-    // MARK: - Download selected entry to directory
-    func downloadSelected(toDirectory destination: URL) async {
+    // MARK: - Download selected entry to directory (with progress)
+    func downloadSelected(toDirectory destination: URL) {
         guard let session = sftpSession else { return }
         guard selectedIndex >= 0 && selectedIndex < visibleEntries.count else { return }
         let entry = visibleEntries[selectedIndex]
         
-        isLoading = true
-        defer { isLoading = false }
+        let isDirectory = entry.entryType == .directory
+        let localURL = isDirectory 
+            ? destination.appendingPathComponent(entry.name, isDirectory: true)
+            : destination.appendingPathComponent(entry.name)
         
-        if entry.entryType == .directory {
-            let localDir = destination.appendingPathComponent(entry.name, isDirectory: true)
+        // Check if file/folder already exists
+        if FileManager.default.fileExists(atPath: localURL.path) {
+            let confirmed = showOverwriteConfirmation(
+                name: entry.name,
+                isUpload: false
+            )
+            guard confirmed else { return }
+        }
+        
+        let transfer = TransferState(operation: .download, label: entry.name)
+        activeTransfers.append(transfer)
+        
+        let remotePath = joinRemotePath(name: entry.name)
+        let localPath = localURL.path
+        
+        // Run transfer on background thread - don't block UI
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let bridge = TransferProgressBridge(state: transfer)
             do {
-                try session.downloadDirectory(remotePath: joinRemotePath(name: entry.name), localDir: localDir.path)
+                if isDirectory {
+                    try session.downloadDirectoryWithProgress(remotePath: remotePath, localDir: localPath, listener: bridge)
+                } else {
+                    try session.downloadFileWithProgress(remotePath: remotePath, localPath: localPath, listener: bridge)
+                }
+                DispatchQueue.main.async {
+                    transfer.isComplete = true
+                    self?.cleanupCompletedTransfers()
+                }
             } catch let err as SftpError {
-                handleError(err)
+                DispatchQueue.main.async {
+                    transfer.isComplete = true
+                    if case .Cancelled = err {
+                        transfer.error = "Abgebrochen"
+                    } else {
+                        self?.handleError(err)
+                    }
+                    self?.cleanupCompletedTransfers()
+                }
             } catch {
-                errorMessage = "Download fehlgeschlagen: \(error.localizedDescription)"
-            }
-        } else {
-            let localPath = destination.appendingPathComponent(entry.name).path
-            do {
-                try session.downloadFile(remotePath: joinRemotePath(name: entry.name), localPath: localPath)
-            } catch let err as SftpError {
-                handleError(err)
-            } catch {
-                errorMessage = "Download fehlgeschlagen: \(error.localizedDescription)"
+                DispatchQueue.main.async {
+                    transfer.isComplete = true
+                    self?.errorMessage = "Download fehlgeschlagen: \(error.localizedDescription)"
+                    self?.cleanupCompletedTransfers()
+                }
             }
         }
     }
     
-    // MARK: - Upload items
-    func upload(items: [URL]) async {
+    // MARK: - Upload items (with progress)
+    func upload(items: [URL]) {
         guard let session = sftpSession else { return }
-        isLoading = true
-        defer { isLoading = false }
+        let currentPathCopy = currentPath
         
         for url in items {
             let name = url.lastPathComponent
             let remotePath = joinRemotePath(name: name)
-            if (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false {
+            let isDirectory = (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
+            
+            // Check if remote file/folder already exists
+            if remotePathExists(session: session, path: remotePath) {
+                let confirmed = showOverwriteConfirmation(
+                    name: name,
+                    isUpload: true
+                )
+                guard confirmed else { continue }
+            }
+            
+            let transfer = TransferState(operation: .upload, label: name)
+            activeTransfers.append(transfer)
+            
+            // Run transfer on background thread - don't block UI
+            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                let bridge = TransferProgressBridge(state: transfer)
                 do {
-                    try session.uploadDirectory(localDir: url.path, remotePath: remotePath)
+                    if isDirectory {
+                        try session.uploadDirectoryWithProgress(localDir: url.path, remotePath: remotePath, listener: bridge)
+                    } else {
+                        try session.uploadFileWithProgress(localPath: url.path, remotePath: remotePath, listener: bridge)
+                    }
+                    DispatchQueue.main.async {
+                        transfer.isComplete = true
+                        self?.cleanupCompletedTransfers()
+                        // Refresh directory to show uploaded file
+                        Task { @MainActor in
+                            await self?.loadDirectory(path: currentPathCopy)
+                        }
+                    }
                 } catch let err as SftpError {
-                    handleError(err)
+                    DispatchQueue.main.async {
+                        transfer.isComplete = true
+                        if case .Cancelled = err {
+                            transfer.error = "Abgebrochen"
+                        } else {
+                            self?.handleError(err)
+                        }
+                        self?.cleanupCompletedTransfers()
+                    }
                 } catch {
-                    errorMessage = "Upload fehlgeschlagen: \(error.localizedDescription)"
-                }
-            } else {
-                do {
-                    try session.uploadFile(localPath: url.path, remotePath: remotePath)
-                } catch let err as SftpError {
-                    handleError(err)
-                } catch {
-                    errorMessage = "Upload fehlgeschlagen: \(error.localizedDescription)"
+                    DispatchQueue.main.async {
+                        transfer.isComplete = true
+                        self?.errorMessage = "Upload fehlgeschlagen: \(error.localizedDescription)"
+                        self?.cleanupCompletedTransfers()
+                    }
                 }
             }
         }
-        // refresh directory to show new items
-        await loadDirectory(path: currentPath)
+    }
+    
+    // MARK: - Transfer Management
+    
+    /// Check if a remote path exists
+    private func remotePathExists(session: SftpSession, path: String) -> Bool {
+        do {
+            _ = try session.listDirectory(path: path)
+            return true // It's a directory
+        } catch {
+            // Try to check parent directory for file
+            let parentPath = (path as NSString).deletingLastPathComponent
+            let fileName = (path as NSString).lastPathComponent
+            do {
+                let entries = try session.listDirectory(path: parentPath)
+                return entries.contains { $0.name == fileName }
+            } catch {
+                return false
+            }
+        }
+    }
+    
+    /// Show confirmation dialog for overwriting existing files
+    private func showOverwriteConfirmation(name: String, isUpload: Bool) -> Bool {
+        let alert = NSAlert()
+        alert.messageText = "Datei existiert bereits"
+        if isUpload {
+            alert.informativeText = "\"\(name)\" existiert bereits auf dem Server. Möchtest du die Datei überschreiben?"
+        } else {
+            alert.informativeText = "\"\(name)\" existiert bereits lokal. Möchtest du die Datei überschreiben?"
+        }
+        alert.addButton(withTitle: "Überschreiben")
+        alert.addButton(withTitle: "Abbrechen")
+        alert.alertStyle = .warning
+        
+        return alert.runModal() == .alertFirstButtonReturn
+    }
+    
+    /// Removes completed transfers from the list after a short delay
+    private func cleanupCompletedTransfers() {
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 2_000_000_000) // 2 seconds
+            activeTransfers.removeAll { $0.isComplete }
+        }
+    }
+    
+    /// Check if there are any active (non-complete) transfers
+    var hasActiveTransfers: Bool {
+        activeTransfers.contains { !$0.isComplete }
     }
     
     func navigateUp() async {
@@ -317,6 +427,9 @@ class AppState: ObservableObject {
             errorMessage = "I/O Fehler: \(message)"
         case .InvalidPath(let message):
             errorMessage = "Ungültiger Pfad: \(message)"
+        case .Cancelled:
+            // Don't show error for user-initiated cancellation
+            break
         }
     }
 }

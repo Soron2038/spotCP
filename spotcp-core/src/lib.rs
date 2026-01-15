@@ -8,5 +8,11 @@ pub use types::{EntryType, KeyInfo, RemoteEntry, SftpError, SftpSession};
 pub use auth::discover_ssh_keys;
 pub use sftp_client::{connect, connect_with_password, can_auth_with_key};
 
+/// Progress callback invoked from Rust during transfers
+pub trait ProgressListener: Send + Sync {
+    fn on_progress(&self, transferred: u64, total: u64, label: String);
+    fn should_cancel(&self) -> bool;
+}
+
 // Include the UniFFI scaffolding
 uniffi::include_scaffolding!("spotcp");

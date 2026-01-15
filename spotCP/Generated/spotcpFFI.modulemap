@@ -1,0 +1,4 @@
+module spotcpFFI {
+    header "spotcpFFI.h"
+    export *
+}

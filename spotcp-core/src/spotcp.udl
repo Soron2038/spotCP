@@ -11,6 +11,12 @@ namespace spotcp {
     boolean can_auth_with_key(string connection_string);
 };
 
+// Progress callback invoked from Rust during transfers
+callback interface ProgressListener {
+    void on_progress(u64 transferred, u64 total, string label);
+    boolean should_cancel();
+};
+
 interface SftpSession {
     [Throws=SftpError]
     sequence<RemoteEntry> list_directory(string path);
@@ -29,6 +35,16 @@ interface SftpSession {
     
     [Throws=SftpError]
     void upload_directory(string local_dir, string remote_path);
+    
+    // Progress-enabled APIs
+    [Throws=SftpError]
+    void download_file_with_progress(string remote_path, string local_path, ProgressListener listener);
+    [Throws=SftpError]
+    void upload_file_with_progress(string local_path, string remote_path, ProgressListener listener);
+    [Throws=SftpError]
+    void download_directory_with_progress(string remote_path, string local_dir, ProgressListener listener);
+    [Throws=SftpError]
+    void upload_directory_with_progress(string local_dir, string remote_path, ProgressListener listener);
     
     string connection_string();
     boolean is_connected();
@@ -61,4 +77,5 @@ enum SftpError {
     "PermissionDenied",
     "IoError",
     "InvalidPath",
+    "Cancelled",
 };
