@@ -21,7 +21,9 @@ class AppState: ObservableObject {
     // Active transfers
     @Published var activeTransfers: [TransferState] = []
     
-    private var sftpSession: SftpSession?
+    // Session is internal so drag operations can access it from background threads
+    // This is safe because SftpSession is thread-safe
+    private(set) var sftpSession: SftpSession?
     
     // MARK: - Connection Management
     
@@ -190,6 +192,12 @@ class AppState: ObservableObject {
         } catch {
             errorMessage = "Vorschau fehlgeschlagen: \(error.localizedDescription)"
         }
+    }
+    
+    // MARK: - Download for Drag & Drop
+    /// Creates the remote path for a given entry name - can be called from any thread
+    func remotePathForEntry(name: String) -> String {
+        return currentPath.hasSuffix("/") ? "\(currentPath)\(name)" : "\(currentPath)/\(name)"
     }
     
     // MARK: - Download selected entry to directory (with progress)

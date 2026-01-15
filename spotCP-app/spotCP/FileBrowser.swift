@@ -1,17 +1,19 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct FileBrowser: View {
     @ObservedObject var appState: AppState
+    @State private var isDropTargeted = false
     
     var body: some View {
         VStack(spacing: 0) {
-            // Breadcrumb navigation bar
-            BreadcrumbBar(appState: appState)
+            // Breadcrumb navigation bar with server name
+            BreadcrumbBar(appState: appState, serverName: extractServerName(from: appState.connectionString))
             
             Divider()
                 .opacity(0.3)
             
-            // File list
+            // File list with drop support
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(spacing: 0) {
@@ -55,8 +57,80 @@ struct FileBrowser: View {
                 }
             }
             .frame(maxHeight: 300)
+            // Drop zone for uploads
+            .overlay(
+                RoundedRectangle(cornerRadius: 8)
+                    .strokeBorder(Color.accentColor, lineWidth: 2)
+                    .background(Color.accentColor.opacity(0.1))
+                    .opacity(isDropTargeted ? 1 : 0)
+                    .animation(.easeInOut(duration: 0.15), value: isDropTargeted)
+                    .allowsHitTesting(false)
+            )
+            .onDrop(of: [.fileURL], isTargeted: $isDropTargeted) { providers in
+                handleDrop(providers: providers)
+                return true
+            }
+            
+            Divider()
+                .opacity(0.3)
+            
+            // Shortcut hints footer
+            ShortcutHintsFooter()
         }
         .background(KeyboardHandler(appState: appState))
+    }
+    
+    /// Extracts the server/host part from a connection string like "user@host" or "user@host:port"
+    private func extractServerName(from connectionString: String) -> String {
+        // Format: user@host or user@host:port
+        guard let atIndex = connectionString.firstIndex(of: "@") else {
+            return connectionString // fallback: return whole string
+        }
+        var host = String(connectionString[connectionString.index(after: atIndex)...])
+        // Remove port if present
+        if let colonIndex = host.firstIndex(of: ":") {
+            host = String(host[..<colonIndex])
+        }
+        return host
+    }
+    
+    private func handleDrop(providers: [NSItemProvider]) {
+        var urls: [URL] = []
+        let group = DispatchGroup()
+        
+        for provider in providers {
+            // Check if provider can load URL
+            if provider.canLoadObject(ofClass: URL.self) {
+                group.enter()
+                _ = provider.loadObject(ofClass: URL.self) { url, error in
+                    defer { group.leave() }
+                    if let url = url {
+                        urls.append(url)
+                    }
+                }
+            } else if provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) {
+                // Fallback: try loading as file URL data
+                group.enter()
+                provider.loadItem(forTypeIdentifier: UTType.fileURL.identifier, options: nil) { item, error in
+                    defer { group.leave() }
+                    if let data = item as? Data,
+                       let url = URL(dataRepresentation: data, relativeTo: nil, isAbsolute: true) {
+                        urls.append(url)
+                    } else if let urlString = item as? String,
+                              let url = URL(string: urlString) {
+                        urls.append(url)
+                    } else if let url = item as? URL {
+                        urls.append(url)
+                    }
+                }
+            }
+        }
+        
+        group.notify(queue: .main) {
+            if !urls.isEmpty {
+                self.appState.upload(items: urls)
+            }
+        }
     }
 }
 
@@ -64,6 +138,7 @@ struct FileBrowser: View {
 
 struct BreadcrumbBar: View {
     @ObservedObject var appState: AppState
+    let serverName: String
     
     var body: some View {
         HStack(spacing: 4) {
@@ -84,6 +159,21 @@ struct BreadcrumbBar: View {
             Divider()
                 .frame(height: 16)
                 .padding(.horizontal, 6)
+            
+            // Server name
+            HStack(spacing: 4) {
+                Image(systemName: "server.rack")
+                    .font(.system(size: 10))
+                    .foregroundColor(Color(nsColor: .tertiaryLabelColor))
+                Text(serverName)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundColor(Color(nsColor: .secondaryLabelColor))
+            }
+            
+            Text(":")
+                .font(.system(size: 12))
+                .foregroundColor(Color(nsColor: .tertiaryLabelColor))
+                .padding(.horizontal, 2)
             
             // Breadcrumb path
             ScrollView(.horizontal, showsIndicators: false) {
@@ -284,6 +374,51 @@ struct ParentRow: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 6)
         .background(isSelected ? Color.accentColor.opacity(0.2) : Color.clear)
+    }
+}
+
+// MARK: - Shortcut Hints Footer
+
+struct ShortcutHintsFooter: View {
+    var body: some View {
+        HStack(spacing: 16) {
+            Spacer()
+            
+            // Download shortcut
+            ShortcutHint(shortcut: "⌘D", action: "Download")
+            
+            // Upload shortcut
+            ShortcutHint(shortcut: "⌘U", action: "Upload")
+            
+            // Info shortcut
+            ShortcutHint(shortcut: "⌘I", action: "Info")
+            
+            Spacer()
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+    }
+}
+
+struct ShortcutHint: View {
+    let shortcut: String
+    let action: String
+    
+    var body: some View {
+        HStack(spacing: 4) {
+            Text(shortcut)
+                .font(.system(size: 10, weight: .medium, design: .monospaced))
+                .foregroundColor(Color(nsColor: .tertiaryLabelColor))
+                .padding(.horizontal, 4)
+                .padding(.vertical, 2)
+                .background(
+                    RoundedRectangle(cornerRadius: 3)
+                        .fill(Color(nsColor: .quaternaryLabelColor).opacity(0.5))
+                )
+            Text(action)
+                .font(.system(size: 10))
+                .foregroundColor(Color(nsColor: .tertiaryLabelColor))
+        }
     }
 }
 
