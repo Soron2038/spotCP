@@ -1,0 +1,430 @@
+import SwiftUI
+import AppKit
+
+// Pure AppKit entry point - no SwiftUI App protocol
+@main
+struct AppMain {
+    static func main() {
+        let app = NSApplication.shared
+        let delegate = AppDelegate()
+        app.delegate = delegate
+        
+        // Don't show in Dock
+        app.setActivationPolicy(.accessory)
+        
+        app.run()
+    }
+}
+
+class AppDelegate: NSObject, NSApplicationDelegate {
+    var overlayWindow: OverlayWindow?
+    var statusItem: NSStatusItem?
+    var globalHotkeyMonitor: Any?
+    
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        setupMenuBarIcon()
+        setupGlobalHotkey()
+        setupOverlayWindow()
+    }
+    
+    func setupMenuBarIcon() {
+        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        
+        if let button = statusItem?.button {
+            button.image = NSImage(systemSymbolName: "arrow.up.arrow.down.circle", accessibilityDescription: "spotCP")
+            button.action = #selector(toggleOverlay)
+            button.target = self
+        }
+        
+        // Create menu
+        let menu = NSMenu()
+        
+        let showItem = NSMenuItem(title: "Overlay ein-/ausblenden", action: #selector(toggleOverlay), keyEquivalent: "s")
+        showItem.keyEquivalentModifierMask = [.command, .shift]
+        menu.addItem(showItem)
+        
+        menu.addItem(NSMenuItem.separator())
+        menu.addItem(NSMenuItem(title: "Beenden", action: #selector(quitApp), keyEquivalent: "q"))
+        
+        statusItem?.menu = menu
+    }
+    
+    func setupGlobalHotkey() {
+        // Global hotkey ⌘⇧S - works even when app is not focused
+        globalHotkeyMonitor = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            // ⌘⇧S
+            if event.modifierFlags.contains([.command, .shift]) && event.charactersIgnoringModifiers?.lowercased() == "s" {
+                DispatchQueue.main.async {
+                    self?.toggleOverlay()
+                }
+            }
+        }
+    }
+    
+    @objc func toggleOverlay() {
+        overlayWindow?.toggle()
+    }
+    
+    @objc func showOverlay() {
+        overlayWindow?.centerOnScreen()
+        overlayWindow?.show()
+    }
+    
+    @objc func quitApp() {
+        NSApplication.shared.terminate(nil)
+    }
+    
+    func setupOverlayWindow() {
+        overlayWindow = OverlayWindow()
+        overlayWindow?.show()
+    }
+    
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        return false
+    }
+}
+
+// MARK: - Spotlight-Style Overlay Window
+
+class OverlayWindow: NSPanel {
+    private var hostingView: NSHostingView<OverlayContentView>?
+    private var appState = AppState()
+    
+    init() {
+        super.init(
+            contentRect: NSRect(x: 0, y: 0, width: 680, height: 60),
+            styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered,
+            defer: false
+        )
+        
+        setupWindow()
+        setupContent()
+        setupKeyboardShortcuts()
+    }
+    
+    private func setupKeyboardShortcuts() {
+        // Monitor keys
+        NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard let self = self else { return event }
+            
+            // ESC - context-sensitive
+            if event.keyCode == 53 {
+                if self.appState.isConnected {
+                    if self.appState.currentPath == "/" {
+                        self.confirmAndDisconnect()
+                    } else {
+                        Task { @MainActor in await self.appState.navigateUp() }
+                    }
+                } else {
+                    // Only hide when not connected (in connection UI)
+                    self.hide()
+                }
+                return nil
+            }
+            
+            // ⌘Q - quit app
+            if event.modifierFlags.contains(.command) && event.charactersIgnoringModifiers == "q" {
+                NSApplication.shared.terminate(nil)
+                return nil
+            }
+            
+            // When connected, handle navigation keys
+            if self.appState.isConnected {
+                switch event.keyCode {
+                case 126: // Up
+                    Task { @MainActor in self.appState.moveSelectionUp() }
+                    return nil
+                case 125: // Down
+                    Task { @MainActor in self.appState.moveSelectionDown() }
+                    return nil
+                case 36: // Return
+                    Task { @MainActor in await self.appState.openDirectory(at: self.appState.selectedIndex) }
+                    return nil
+                case 49: // Space - same as Return
+                    Task { @MainActor in await self.appState.openDirectory(at: self.appState.selectedIndex) }
+                    return nil
+                case 51: // Backspace
+                    Task { @MainActor in await self.appState.navigateUp() }
+                    return nil
+                default:
+                    // ⌘↑
+                    if event.modifierFlags.contains(.command) && event.keyCode == 126 {
+                        Task { @MainActor in await self.appState.navigateUp() }
+                        return nil
+                    }
+                }
+            }
+            
+            return event
+        }
+    }
+    
+    private func setupWindow() {
+        // Floating level like Spotlight
+        level = .floating
+        
+        // Transparent and borderless
+        isOpaque = false
+        backgroundColor = .clear
+        
+        // Allow key events
+        isMovableByWindowBackground = false
+        
+        // Don't show in Dock or App Switcher
+        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
+        
+        // Shadow for depth
+        hasShadow = true
+        
+        // Accept mouse events
+        acceptsMouseMovedEvents = true
+        
+        // Become key window
+        becomesKeyOnlyIfNeeded = false
+    }
+    
+    private func setupContent() {
+        let contentView = OverlayContentView(appState: appState, window: self)
+        hostingView = NSHostingView(rootView: contentView)
+        hostingView?.translatesAutoresizingMaskIntoConstraints = false
+        
+        // Make hosting view transparent
+        hostingView?.wantsLayer = true
+        hostingView?.layer?.backgroundColor = .clear
+        
+        self.contentView = hostingView
+        
+        // Center on screen
+        centerOnScreen()
+    }
+    
+    func centerOnScreen() {
+        guard let screen = NSScreen.main else { return }
+        let screenFrame = screen.visibleFrame
+        
+        // Position in upper third of screen (like Spotlight)
+        let windowFrame = frame
+        let x = screenFrame.midX - windowFrame.width / 2
+        let y = screenFrame.midY + screenFrame.height * 0.15
+        
+        setFrameOrigin(NSPoint(x: x, y: y))
+    }
+    
+    func show() {
+        alphaValue = 0
+        makeKeyAndOrderFront(nil)
+        NSApplication.shared.activate(ignoringOtherApps: true)
+        
+        // Animate in
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0.15
+            context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            self.animator().alphaValue = 1
+        }
+    }
+    
+    func hide() {
+        // Animate out
+        NSAnimationContext.runAnimationGroup({ context in
+            context.duration = 0.12
+            context.timingFunction = CAMediaTimingFunction(name: .easeIn)
+            self.animator().alphaValue = 0
+        }, completionHandler: {
+            self.orderOut(nil)
+        })
+    }
+    
+    func toggle() {
+        if isVisible {
+            hide()
+        } else {
+            centerOnScreen()
+            show()
+        }
+    }
+    
+    func updateHeight(_ height: CGFloat) {
+        let newFrame = NSRect(
+            x: frame.origin.x,
+            y: frame.origin.y - (height - frame.height),
+            width: frame.width,
+            height: height
+        )
+        setFrame(newFrame, display: true, animate: true)
+    }
+    
+    private func confirmAndDisconnect() {
+        let alert = NSAlert()
+        alert.messageText = "Verbindung trennen?"
+        alert.informativeText = "Du bist im Wurzelverzeichnis. ESC trennt die Verbindung. Möchtest du wirklich trennen?"
+        alert.addButton(withTitle: "Trennen")
+        alert.addButton(withTitle: "Abbrechen")
+        
+        let response = alert.runModal()
+        if response == .alertFirstButtonReturn {
+            Task { @MainActor in
+                self.appState.disconnect()
+                self.updateHeight(60)
+            }
+        }
+    }
+    
+    override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { true }
+}
+
+// MARK: - Overlay Content with Vibrancy
+
+struct OverlayContentView: View {
+    @ObservedObject var appState: AppState
+    weak var window: OverlayWindow?
+    
+    init(appState: AppState, window: OverlayWindow?) {
+        self.appState = appState
+        self.window = window
+    }
+    
+    var body: some View {
+        VStack(spacing: 0) {
+            // Connection Bar
+            ConnectionBar(appState: appState)
+            
+            // Password Entry (shown when key auth fails)
+            if appState.needsPassword {
+                Divider()
+                    .opacity(0.3)
+                
+                PasswordEntryView(appState: appState)
+            }
+            
+            // File Browser (only shown when connected)
+            if appState.isConnected {
+                Divider()
+                    .opacity(0.3)
+                
+                FileBrowser(appState: appState)
+            }
+            
+            // Error message
+            if let error = appState.errorMessage {
+                Divider()
+                    .opacity(0.3)
+                
+                HStack {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .foregroundColor(.orange)
+                    Text(error)
+                        .font(.system(size: 11))
+                        .foregroundColor(.secondary)
+                    Spacer()
+                    Button("Schließen") {
+                        appState.errorMessage = nil
+                    }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 11))
+                    .foregroundColor(.secondary)
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
+            }
+        }
+        .frame(width: 680)
+        .background(VisualEffectBackground(cornerRadius: 12))
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(Color.primary.opacity(0.15), lineWidth: 0.5)
+        )
+        .onChange(of: appState.isConnected) { _ in
+            updateWindowHeight()
+        }
+        .onChange(of: appState.needsPassword) { _ in
+            updateWindowHeight()
+        }
+    }
+    
+    private func updateWindowHeight() {
+        let newHeight: CGFloat
+        if appState.isConnected {
+            newHeight = 400
+        } else if appState.needsPassword {
+            newHeight = 120
+        } else {
+            newHeight = 60
+        }
+        window?.updateHeight(newHeight)
+    }
+}
+
+// MARK: - Password Entry View
+
+struct PasswordEntryView: View {
+    @ObservedObject var appState: AppState
+    @FocusState private var isPasswordFocused: Bool
+    
+    var body: some View {
+        HStack(spacing: 16) {
+            Image(systemName: "key.fill")
+                .font(.system(size: 18))
+                .foregroundColor(Color(nsColor: .tertiaryLabelColor))
+            
+            SecureField("Passwort für \(appState.connectionString)", text: $appState.password)
+                .textFieldStyle(.plain)
+                .font(.system(size: 16))
+                .focused($isPasswordFocused)
+                .onSubmit {
+                    Task {
+                        await appState.connectUsingPassword()
+                    }
+                }
+            
+            if appState.isLoading {
+                ProgressView()
+                    .scaleEffect(0.7)
+            } else {
+                Button(action: {
+                    appState.cancelPasswordEntry()
+                }) {
+                    Text("Abbrechen")
+                        .font(.system(size: 12))
+                }
+                .buttonStyle(.plain)
+                .foregroundColor(Color(nsColor: .secondaryLabelColor))
+            }
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 14)
+        .onAppear {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                isPasswordFocused = true
+            }
+        }
+    }
+}
+
+// MARK: - Visual Effect (HUD Material with Vibrancy)
+
+struct VisualEffectBackground: NSViewRepresentable {
+    let cornerRadius: CGFloat
+    
+    func makeNSView(context: Context) -> NSVisualEffectView {
+        let view = NSVisualEffectView()
+        view.material = .hudWindow
+        view.blendingMode = .behindWindow
+        view.state = .active
+        view.isEmphasized = true
+        
+        // Apply corner radius directly to the visual effect view
+        view.wantsLayer = true
+        view.layer?.cornerRadius = cornerRadius
+        view.layer?.cornerCurve = .continuous
+        view.layer?.masksToBounds = true
+        
+        return view
+    }
+    
+    func updateNSView(_ nsView: NSVisualEffectView, context: Context) {
+        nsView.layer?.cornerRadius = cornerRadius
+    }
+}

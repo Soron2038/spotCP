@@ -1,0 +1,49 @@
+namespace spotcp {
+    [Throws=SftpError]
+    SftpSession connect(string connection_string);
+    
+    [Throws=SftpError]
+    SftpSession connect_with_password(string connection_string, string password);
+    
+    sequence<KeyInfo> discover_ssh_keys();
+    
+    /// Checks if key-based auth is possible for a connection
+    boolean can_auth_with_key(string connection_string);
+};
+
+interface SftpSession {
+    [Throws=SftpError]
+    sequence<RemoteEntry> list_directory(string path);
+    
+    string connection_string();
+    boolean is_connected();
+};
+
+dictionary RemoteEntry {
+    string name;
+    EntryType entry_type;
+    u64 size;
+    string permissions;
+    i64 modified_at;
+};
+
+dictionary KeyInfo {
+    string path;
+    string key_type;
+};
+
+enum EntryType {
+    "File",
+    "Directory",
+    "Symlink",
+};
+
+[Error]
+enum SftpError {
+    "ConnectionFailed",
+    "AuthenticationFailed",
+    "PathNotFound",
+    "PermissionDenied",
+    "IoError",
+    "InvalidPath",
+};

@@ -1,0 +1,59 @@
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# Xcode
+*.xcuserstate
+*.xcuserdatad/
+xcuserdata/
+DerivedData/
+*.moved-aside
+*.pbxuser
+!default.pbxuser
+*.mode1v3
+!default.mode1v3
+*.mode2v3
+!default.mode2v3
+*.perspectivev3
+!default.perspectivev3
+*.hmap
+*.ipa
+*.dSYM.zip
+*.dSYM
+
+# Rust
+spotcp-core/target/
+spotcp-core/Cargo.lock
+**/*.rs.bk
+*.pdb
+
+# Swift Package Manager
+.build/
+.swiftpm/
+
+# Generated files
+spotCP-app/spotCP/Generated/
+
+# Test data (optional - uncomment if you don't want to commit test data)
+# test-data/
+# test-keys/id_ed25519
+# test-keys/id_ed25519.pub
+
+# Docker
+.env
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Build artifacts
+*.a
+*.dylib
+*.so
+
+# Logs
+*.log

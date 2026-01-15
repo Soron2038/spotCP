@@ -1,0 +1,17 @@
+[package]
+name = "spotcp-core"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+crate-type = ["cdylib", "staticlib"]
+name = "spotcp_core"
+
+[dependencies]
+ssh2 = "0.9"
+uniffi = { version = "0.28", features = ["cli"] }
+thiserror = "2.0"
+home = "0.5"
+
+[build-dependencies]
+uniffi = { version = "0.28", features = ["build"] }

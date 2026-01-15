@@ -1,0 +1,14 @@
+version: '3.8'
+
+services:
+  sftp-test:
+    image: atmoz/sftp:alpine
+    container_name: spotcp-sftp-test
+    ports:
+      - "2222:22"
+    volumes:
+      - ./test-data:/home/testuser/upload
+      - ./test-keys:/home/testuser/.ssh:ro
+    command: testuser::1001:100
+    environment:
+      - SFTP_USERS=testuser::1001:100
