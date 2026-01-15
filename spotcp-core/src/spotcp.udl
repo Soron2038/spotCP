@@ -36,6 +36,13 @@ interface SftpSession {
     [Throws=SftpError]
     void upload_directory(string local_dir, string remote_path);
     
+    // Delete APIs
+    [Throws=SftpError]
+    void delete_file(string remote_path);
+    
+    [Throws=SftpError]
+    void delete_directory(string remote_path);
+    
     // Progress-enabled APIs
     [Throws=SftpError]
     void download_file_with_progress(string remote_path, string local_path, ProgressListener listener);
@@ -56,6 +63,7 @@ dictionary RemoteEntry {
     u64 size;
     string permissions;
     i64 modified_at;
+    string owner;
 };
 
 dictionary KeyInfo {

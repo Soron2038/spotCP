@@ -1,9 +1,15 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
+// MARK: - Notification Names for Context Menu Actions
+extension Notification.Name {
+    static let triggerDownload = Notification.Name("triggerDownload")
+}
+
 struct FileBrowser: View {
     @ObservedObject var appState: AppState
     @State private var isDropTargeted = false
+    @State private var popoverAnchor: CGRect = .zero
     
     var body: some View {
         VStack(spacing: 0) {
@@ -27,6 +33,7 @@ struct FileBrowser: View {
                                 }
                                 .onTapGesture(count: 1) {
                                     appState.selectedIndex = -1
+                                    appState.showInfoPopover = false
                                 }
                         }
                         
@@ -38,6 +45,21 @@ struct FileBrowser: View {
                             )
                             .id(index)
                             .contentShape(Rectangle())
+                            .background(
+                                GeometryReader { geo in
+                                    Color.clear
+                                        .onChange(of: appState.selectedIndex) { newIndex in
+                                            if newIndex == index {
+                                                popoverAnchor = geo.frame(in: .named("filelist"))
+                                            }
+                                        }
+                                        .onAppear {
+                                            if appState.selectedIndex == index {
+                                                popoverAnchor = geo.frame(in: .named("filelist"))
+                                            }
+                                        }
+                                }
+                            )
                             .onTapGesture(count: 2) {
                                 // Double-click: open folder or preview file
                                 Task {
@@ -47,16 +69,54 @@ struct FileBrowser: View {
                             .onTapGesture(count: 1) {
                                 appState.selectedIndex = index
                             }
+                            .contextMenu {
+                                Button {
+                                    appState.selectedIndex = index
+                                    appState.showInfoPopover = true
+                                } label: {
+                                    Label("Informationen", systemImage: "info.circle")
+                                }
+                                
+                                Divider()
+                                
+                                Button {
+                                    appState.selectedIndex = index
+                                    // Trigger download - need to call from window
+                                    NotificationCenter.default.post(name: .triggerDownload, object: nil)
+                                } label: {
+                                    Label("Download", systemImage: "arrow.down.circle")
+                                }
+                                
+                                Divider()
+                                
+                                Button(role: .destructive) {
+                                    appState.selectedIndex = index
+                                    appState.deleteSelected()
+                                } label: {
+                                    Label("Löschen", systemImage: "trash")
+                                }
+                            }
                         }
                     }
                 }
+                .coordinateSpace(name: "filelist")
                 .onChange(of: appState.selectedIndex) { newIndex in
                     withAnimation(.easeInOut(duration: 0.15)) {
                         proxy.scrollTo(newIndex, anchor: .center)
                     }
+                    // Close popover when selection changes
+                    appState.showInfoPopover = false
                 }
             }
             .frame(maxHeight: 300)
+            .popover(isPresented: $appState.showInfoPopover, arrowEdge: .trailing) {
+                if let entry = appState.selectedEntry {
+                    FileInfoPopover(entry: entry) {
+                        appState.showInfoPopover = false
+                        appState.deleteSelected()
+                    }
+                }
+            }
             // Drop zone for uploads
             .overlay(
                 RoundedRectangle(cornerRadius: 8)
@@ -201,6 +261,21 @@ struct BreadcrumbBar: View {
             
             Spacer()
             
+            // Hidden files toggle button
+            Button(action: {
+                appState.toggleHiddenFiles()
+            }) {
+                Image(systemName: appState.showHiddenFiles ? "eye" : "eye.slash")
+                    .font(.system(size: 11))
+                    .foregroundColor(appState.showHiddenFiles ? Color(nsColor: .secondaryLabelColor) : Color(nsColor: .tertiaryLabelColor))
+            }
+            .buttonStyle(.plain)
+            .help(appState.showHiddenFiles ? "Versteckte Dateien ausblenden (⌘⇧.)" : "Versteckte Dateien anzeigen (⌘⇧.)")
+            
+            Divider()
+                .frame(height: 12)
+                .padding(.horizontal, 4)
+            
             // Item count
             Text("\(appState.visibleEntries.count) Objekte")
                 .font(.system(size: 11))
@@ -262,10 +337,19 @@ class KeyboardView: NSView {
             return
         }
         
+        let hasCommand = event.modifierFlags.contains(.command)
+        
         switch event.keyCode {
         case 126: // Arrow Up
-            Task { @MainActor in
-                appState.moveSelectionUp()
+            if hasCommand {
+                // ⌘↑ - go up
+                Task { @MainActor in
+                    await appState.navigateUp()
+                }
+            } else {
+                Task { @MainActor in
+                    appState.moveSelectionUp()
+                }
             }
         case 125: // Arrow Down
             Task { @MainActor in
@@ -279,15 +363,24 @@ class KeyboardView: NSView {
             Task { @MainActor in
                 await appState.navigateUp()
             }
-        default:
-            // ⌘↑ - go up
-            if event.modifierFlags.contains(.command) && event.keyCode == 126 {
+        case 34: // "i" key - ⌘I for info
+            if hasCommand {
                 Task { @MainActor in
-                    await appState.navigateUp()
+                    appState.toggleInfoPopover()
                 }
             } else {
                 super.keyDown(with: event)
             }
+        case 47: // "." key - ⌘⇧. for hidden files toggle
+            if hasCommand && event.modifierFlags.contains(.shift) {
+                Task { @MainActor in
+                    appState.toggleHiddenFiles()
+                }
+            } else {
+                super.keyDown(with: event)
+            }
+        default:
+            super.keyDown(with: event)
         }
     }
 }
@@ -374,6 +467,136 @@ struct ParentRow: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 6)
         .background(isSelected ? Color.accentColor.opacity(0.2) : Color.clear)
+    }
+}
+
+// MARK: - File Info Popover
+
+struct FileInfoPopover: View {
+    let entry: RemoteEntry
+    let onDelete: () -> Void
+    
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            // Header with icon and name
+            HStack(spacing: 10) {
+                Image(systemName: iconName)
+                    .font(.system(size: 28))
+                    .foregroundColor(iconColor)
+                
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(entry.name)
+                        .font(.system(size: 13, weight: .semibold))
+                        .lineLimit(2)
+                    Text(typeDescription)
+                        .font(.system(size: 11))
+                        .foregroundColor(Color(nsColor: .secondaryLabelColor))
+                }
+            }
+            
+            Divider()
+            
+            // Details grid
+            Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 6) {
+                if entry.entryType == .file {
+                    GridRow {
+                        Text("Größe:")
+                            .font(.system(size: 11))
+                            .foregroundColor(Color(nsColor: .secondaryLabelColor))
+                        Text(formatSize(entry.size))
+                            .font(.system(size: 11))
+                    }
+                }
+                
+                GridRow {
+                    Text("Eigentümer:")
+                        .font(.system(size: 11))
+                        .foregroundColor(Color(nsColor: .secondaryLabelColor))
+                    Text(entry.owner)
+                        .font(.system(size: 11))
+                }
+                
+                GridRow {
+                    Text("Rechte:")
+                        .font(.system(size: 11))
+                        .foregroundColor(Color(nsColor: .secondaryLabelColor))
+                    Text(entry.permissions)
+                        .font(.system(size: 11, design: .monospaced))
+                }
+                
+                GridRow {
+                    Text("Geändert:")
+                        .font(.system(size: 11))
+                        .foregroundColor(Color(nsColor: .secondaryLabelColor))
+                    Text(formatDate(entry.modifiedAt))
+                        .font(.system(size: 11))
+                }
+            }
+            
+            Divider()
+            
+            // Delete button
+            Button(action: onDelete) {
+                HStack {
+                    Image(systemName: "trash")
+                        .font(.system(size: 11))
+                    Text(entry.entryType == .directory ? "Ordner löschen…" : "Datei löschen…")
+                        .font(.system(size: 11))
+                }
+                .foregroundColor(.red)
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(12)
+        .frame(minWidth: 200)
+    }
+    
+    private var iconName: String {
+        switch entry.entryType {
+        case .directory:
+            return "folder.fill"
+        case .file:
+            return "doc.fill"
+        case .symlink:
+            return "arrow.triangle.turn.up.right.diamond.fill"
+        }
+    }
+    
+    private var iconColor: Color {
+        switch entry.entryType {
+        case .directory:
+            return .blue
+        case .file:
+            return Color(nsColor: .systemGray)
+        case .symlink:
+            return .purple
+        }
+    }
+    
+    private var typeDescription: String {
+        switch entry.entryType {
+        case .directory:
+            return "Ordner"
+        case .file:
+            return "Datei"
+        case .symlink:
+            return "Symbolischer Link"
+        }
+    }
+    
+    private func formatSize(_ bytes: UInt64) -> String {
+        let formatter = ByteCountFormatter()
+        formatter.countStyle = .file
+        return formatter.string(fromByteCount: Int64(bytes))
+    }
+    
+    private func formatDate(_ timestamp: Int64) -> String {
+        let date = Date(timeIntervalSince1970: TimeInterval(timestamp))
+        let formatter = DateFormatter()
+        formatter.dateStyle = .medium
+        formatter.timeStyle = .short
+        formatter.locale = Locale.current
+        return formatter.string(from: date)
     }
 }
 

@@ -21,9 +21,20 @@ class AppState: ObservableObject {
     // Active transfers
     @Published var activeTransfers: [TransferState] = []
     
+    // File Info Popover
+    @Published var showInfoPopover: Bool = false
+    
+    // Hidden files toggle
+    @Published var showHiddenFiles: Bool = false
+    
     // Session is internal so drag operations can access it from background threads
     // This is safe because SftpSession is thread-safe
     private(set) var sftpSession: SftpSession?
+    
+    init() {
+        // Load settings defaults
+        showHiddenFiles = SettingsManager.shared.showHiddenFilesByDefault
+    }
     
     // MARK: - Connection Management
     
@@ -383,6 +394,76 @@ class AppState: ObservableObject {
     
     // MARK: - Selection Management
     
+    /// Returns the currently selected entry, or nil if none selected
+    var selectedEntry: RemoteEntry? {
+        guard selectedIndex >= 0 && selectedIndex < visibleEntries.count else {
+            return nil
+        }
+        return visibleEntries[selectedIndex]
+    }
+    
+    func toggleInfoPopover() {
+        // Only show if there's a valid selection (not parent "..")
+        guard selectedEntry != nil else {
+            showInfoPopover = false
+            return
+        }
+        showInfoPopover.toggle()
+    }
+    
+    // MARK: - Delete
+    
+    func deleteSelected() {
+        guard let session = sftpSession else { return }
+        guard let entry = selectedEntry else { return }
+        
+        let isDirectory = entry.entryType == .directory
+        let remotePath = joinRemotePath(name: entry.name)
+        
+        // Show confirmation dialog
+        let alert = NSAlert()
+        alert.messageText = isDirectory ? "Ordner löschen?" : "Datei löschen?"
+        alert.informativeText = isDirectory 
+            ? "\"\(entry.name)\" und alle enthaltenen Dateien werden unwiderruflich gelöscht."
+            : "\"\(entry.name)\" wird unwiderruflich gelöscht."
+        alert.addButton(withTitle: "Löschen")
+        alert.addButton(withTitle: "Abbrechen")
+        alert.alertStyle = .critical
+        
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        
+        // Perform delete
+        isLoading = true
+        let currentPathCopy = currentPath
+        
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            do {
+                if isDirectory {
+                    try session.deleteDirectory(remotePath: remotePath)
+                } else {
+                    try session.deleteFile(remotePath: remotePath)
+                }
+                DispatchQueue.main.async {
+                    self?.isLoading = false
+                    // Refresh directory
+                    Task { @MainActor in
+                        await self?.loadDirectory(path: currentPathCopy)
+                    }
+                }
+            } catch let err as SftpError {
+                DispatchQueue.main.async {
+                    self?.isLoading = false
+                    self?.handleError(err)
+                }
+            } catch {
+                DispatchQueue.main.async {
+                    self?.isLoading = false
+                    self?.errorMessage = "Löschen fehlgeschlagen: \(error.localizedDescription)"
+                }
+            }
+        }
+    }
+    
     func moveSelectionUp() {
         // allow selecting parent '..' as -1
         let minIndex = currentPath == "/" ? 0 : -1
@@ -402,14 +483,30 @@ class AppState: ObservableObject {
     
     // MARK: - Error Handling
     
-    // MARK: - Visible Entries (search)
+    // MARK: - Visible Entries (search + hidden files filter)
     
     var visibleEntries: [RemoteEntry] {
-        guard !searchQuery.isEmpty, isConnected else { return entries }
-        let q = searchQuery.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: .current)
-        return entries.filter { e in
-            e.name.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: .current).contains(q)
+        var result = entries
+        
+        // Filter hidden files (starting with ".")
+        if !showHiddenFiles {
+            result = result.filter { !$0.name.hasPrefix(".") }
         }
+        
+        // Apply search filter if active
+        if !searchQuery.isEmpty && isConnected {
+            let q = searchQuery.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: .current)
+            result = result.filter { e in
+                e.name.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: .current).contains(q)
+            }
+        }
+        
+        return result
+    }
+    
+    func toggleHiddenFiles() {
+        showHiddenFiles.toggle()
+        resetSelectionForCurrentState()
     }
     
     func resetSelectionForCurrentState() {

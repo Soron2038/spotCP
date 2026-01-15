@@ -20,6 +20,7 @@ pub struct RemoteEntry {
     pub size: u64,
     pub permissions: String,
     pub modified_at: i64,
+    pub owner: String,
 }
 
 #[derive(Debug, Clone)]

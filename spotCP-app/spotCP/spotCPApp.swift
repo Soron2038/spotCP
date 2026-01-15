@@ -45,6 +45,11 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(showItem)
         
         menu.addItem(NSMenuItem.separator())
+        
+        let settingsItem = NSMenuItem(title: "Einstellungen…", action: #selector(openSettings), keyEquivalent: ",")
+        menu.addItem(settingsItem)
+        
+        menu.addItem(NSMenuItem.separator())
         menu.addItem(NSMenuItem(title: "Beenden", action: #selector(quitApp), keyEquivalent: "q"))
         
         statusItem?.menu = menu
@@ -53,6 +58,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     func setupGlobalHotkey() {
         // Global hotkey ⌘⇧S - works even when app is not focused
         globalHotkeyMonitor = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            // Check if hotkey is enabled in settings
+            guard SettingsManager.shared.globalHotkeyEnabled else { return }
+            
             // ⌘⇧S
             if event.modifierFlags.contains([.command, .shift]) && event.charactersIgnoringModifiers?.lowercased() == "s" {
                 DispatchQueue.main.async {
@@ -66,6 +74,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         overlayWindow?.toggle()
     }
     
+    @objc func openSettings() {
+        SettingsWindowController.shared.showSettings()
+    }
+    
     private func setupApplicationMenu() {
         // Create a minimal, hidden main menu so key equivalents like ⌘D work reliably
         let mainMenu = NSMenu()
@@ -75,6 +87,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         let appMenu = NSMenu()
         appMenu.addItem(NSMenuItem(title: "Download…", action: #selector(downloadAction), keyEquivalent: "d"))
         appMenu.addItem(NSMenuItem(title: "Upload…", action: #selector(uploadAction), keyEquivalent: "u"))
+        appMenu.addItem(NSMenuItem.separator())
+        appMenu.addItem(NSMenuItem(title: "Einstellungen…", action: #selector(openSettings), keyEquivalent: ","))
         appMenu.addItem(NSMenuItem.separator())
         appMenu.addItem(NSMenuItem(title: "Beenden", action: #selector(quitApp), keyEquivalent: "q"))
         
@@ -126,6 +140,20 @@ class OverlayWindow: NSPanel {
         setupWindow()
         setupContent()
         setupKeyboardShortcuts()
+        setupNotifications()
+    }
+    
+    private func setupNotifications() {
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(handleDownloadNotification),
+            name: .triggerDownload,
+            object: nil
+        )
+    }
+    
+    @objc private func handleDownloadNotification() {
+        promptAndDownloadSelected()
     }
     
     private func setupKeyboardShortcuts() {
@@ -135,6 +163,14 @@ class OverlayWindow: NSPanel {
             
             // ESC - context-sensitive
             if event.keyCode == 53 {
+                // First, close info popover if open
+                if self.appState.showInfoPopover {
+                    Task { @MainActor in
+                        self.appState.showInfoPopover = false
+                    }
+                    return nil
+                }
+                
                 if self.appState.isConnected {
                     if self.appState.currentPath == "/" {
                         self.confirmAndDisconnect()
@@ -186,6 +222,20 @@ class OverlayWindow: NSPanel {
                     // ⌘U - upload
                     if event.modifierFlags.contains(.command), let chars = event.charactersIgnoringModifiers?.lowercased(), chars == "u" {
                         self.promptAndUpload()
+                        return nil
+                    }
+                    // ⌘I - file info popover
+                    if event.modifierFlags.contains(.command), let chars = event.charactersIgnoringModifiers?.lowercased(), chars == "i" {
+                        Task { @MainActor in
+                            self.appState.toggleInfoPopover()
+                        }
+                        return nil
+                    }
+                    // ⌘⇧. - toggle hidden files
+                    if event.modifierFlags.contains([.command, .shift]) && event.keyCode == 47 {
+                        Task { @MainActor in
+                            self.appState.toggleHiddenFiles()
+                        }
                         return nil
                     }
                 }

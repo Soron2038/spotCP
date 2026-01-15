@@ -407,6 +407,59 @@ impl SftpSession {
         self.is_connected
     }
     
+    /// Delete a single remote file
+    pub fn delete_file(&self, remote_path: String) -> Result<(), SftpError> {
+        let guard = self.inner.lock()
+            .map_err(|e| SftpError::IoError(format!("Failed to lock session: {}", e)))?;
+        let inner = guard.as_ref()
+            .ok_or_else(|| SftpError::ConnectionFailed("Session not connected".to_string()))?;
+        
+        inner.sftp.unlink(Path::new(&remote_path))
+            .map_err(|e| {
+                if e.code() == ssh2::ErrorCode::Session(-2) {
+                    SftpError::PathNotFound(format!("File not found: {}", remote_path))
+                } else if e.code() == ssh2::ErrorCode::Session(-3) {
+                    SftpError::PermissionDenied(format!("Permission denied: {}", remote_path))
+                } else {
+                    SftpError::IoError(format!("Failed to delete file {}: {}", remote_path, e))
+                }
+            })?;
+        Ok(())
+    }
+    
+    /// Delete a remote directory (must be empty)
+    pub fn delete_directory(&self, remote_path: String) -> Result<(), SftpError> {
+        let guard = self.inner.lock()
+            .map_err(|e| SftpError::IoError(format!("Failed to lock session: {}", e)))?;
+        let inner = guard.as_ref()
+            .ok_or_else(|| SftpError::ConnectionFailed("Session not connected".to_string()))?;
+        
+        // First, recursively delete contents
+        fn delete_recursive(sftp: &ssh2::Sftp, dir_path: &Path) -> Result<(), SftpError> {
+            let entries = sftp.readdir(dir_path)
+                .map_err(|e| SftpError::IoError(format!("Failed to read dir {}: {}", dir_path.display(), e)))?;
+            
+            for (path, stat) in entries {
+                let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+                if name == "." || name == ".." { continue; }
+                
+                if stat.is_dir() {
+                    delete_recursive(sftp, &path)?;
+                } else {
+                    sftp.unlink(&path)
+                        .map_err(|e| SftpError::IoError(format!("Failed to delete file {}: {}", path.display(), e)))?;
+                }
+            }
+            
+            // Now delete the empty directory
+            sftp.rmdir(dir_path)
+                .map_err(|e| SftpError::IoError(format!("Failed to delete directory {}: {}", dir_path.display(), e)))?;
+            Ok(())
+        }
+        
+        delete_recursive(&inner.sftp, Path::new(&remote_path))
+    }
+    
     fn list_directory_impl(&self, path: String) -> Result<Vec<RemoteEntry>, SftpError> {
     let inner = self.inner.lock()
         .map_err(|e| SftpError::IoError(format!("Failed to lock session: {}", e)))?;
@@ -442,6 +495,8 @@ impl SftpSession {
         let size = stat.size.unwrap_or(0);
         let permissions = format_permissions(stat.perm.unwrap_or(0));
         let modified_at = stat.mtime.unwrap_or(0) as i64;
+        // UID - we show as number since resolving usernames requires /etc/passwd access
+        let owner = stat.uid.map(|u| u.to_string()).unwrap_or_else(|| "?".to_string());
         
         remote_entries.push(RemoteEntry {
             name,
@@ -449,6 +504,7 @@ impl SftpSession {
             size,
             permissions,
             modified_at,
+            owner,
         });
     }
     
