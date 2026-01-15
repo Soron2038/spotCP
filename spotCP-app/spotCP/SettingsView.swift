@@ -1,4 +1,5 @@
 import SwiftUI
+import Carbon
 
 // MARK: - Settings Manager
 
@@ -12,6 +13,8 @@ class SettingsManager: ObservableObject {
     private let defaultDownloadPathKey = "defaultDownloadPath"
     private let showHiddenFilesByDefaultKey = "showHiddenFilesByDefault"
     private let globalHotkeyEnabledKey = "globalHotkeyEnabled"
+    private let hotkeyKeyCodeKey = "hotkeyKeyCode"
+    private let hotkeyModifiersKey = "hotkeyModifiers"
     
     @Published var appearanceMode: AppearanceMode {
         didSet {
@@ -35,6 +38,15 @@ class SettingsManager: ObservableObject {
     @Published var globalHotkeyEnabled: Bool {
         didSet {
             defaults.set(globalHotkeyEnabled, forKey: globalHotkeyEnabledKey)
+            NotificationCenter.default.post(name: .hotkeySettingsChanged, object: nil)
+        }
+    }
+    
+    @Published var hotkeyConfig: HotkeyConfig {
+        didSet {
+            defaults.set(hotkeyConfig.keyCode, forKey: hotkeyKeyCodeKey)
+            defaults.set(hotkeyConfig.modifiers, forKey: hotkeyModifiersKey)
+            NotificationCenter.default.post(name: .hotkeySettingsChanged, object: nil)
         }
     }
     
@@ -52,6 +64,15 @@ class SettingsManager: ObservableObject {
         self.showHiddenFilesByDefault = defaults.bool(forKey: showHiddenFilesByDefaultKey)
         self.globalHotkeyEnabled = defaults.object(forKey: globalHotkeyEnabledKey) as? Bool ?? true
         
+        // Load hotkey config
+        if defaults.object(forKey: hotkeyKeyCodeKey) != nil {
+            let keyCode = UInt32(defaults.integer(forKey: hotkeyKeyCodeKey))
+            let modifiers = UInt32(defaults.integer(forKey: hotkeyModifiersKey))
+            self.hotkeyConfig = HotkeyConfig(keyCode: keyCode, modifiers: modifiers)
+        } else {
+            self.hotkeyConfig = .default
+        }
+        
         applyAppearance()
     }
     
@@ -65,6 +86,11 @@ class SettingsManager: ObservableObject {
             NSApp.appearance = NSAppearance(named: .darkAqua)
         }
     }
+}
+
+// Notification for hotkey changes
+extension Notification.Name {
+    static let hotkeySettingsChanged = Notification.Name("hotkeySettingsChanged")
 }
 
 enum AppearanceMode: String, CaseIterable {
@@ -118,6 +144,7 @@ class SettingsWindowController: NSWindowController {
 
 struct SettingsView: View {
     @ObservedObject private var settings = SettingsManager.shared
+    @State private var hasAccessibilityPermission = HotkeyManager.checkAccessibilityPermission()
     
     var body: some View {
         Form {
@@ -169,9 +196,35 @@ struct SettingsView: View {
             
             // Keyboard Section
             Section {
-                Toggle("Globaler Hotkey aktiv (⌘⇧S)", isOn: $settings.globalHotkeyEnabled)
+                Toggle("Globaler Hotkey aktiv", isOn: $settings.globalHotkeyEnabled)
                 
-                Text("Drücke ⌘⇧S um das Overlay von überall zu öffnen.")
+                if settings.globalHotkeyEnabled {
+                    HotkeyRecorderView(config: $settings.hotkeyConfig)
+                    
+                    // Accessibility permission status
+                    HStack {
+                        if hasAccessibilityPermission {
+                            Image(systemName: "checkmark.circle.fill")
+                                .foregroundColor(.green)
+                            Text("Bedienungshilfen-Berechtigung erteilt")
+                                .font(.system(size: 11))
+                                .foregroundColor(.secondary)
+                        } else {
+                            Image(systemName: "exclamationmark.triangle.fill")
+                                .foregroundColor(.orange)
+                            Text("Bedienungshilfen-Berechtigung fehlt")
+                                .font(.system(size: 11))
+                                .foregroundColor(.secondary)
+                            Spacer()
+                            Button("Berechtigung erteilen") {
+                                HotkeyManager.showAccessibilityAlert()
+                            }
+                            .font(.system(size: 11))
+                        }
+                    }
+                }
+                
+                Text("Drücke den Hotkey um das Overlay von überall zu öffnen.")
                     .font(.system(size: 11))
                     .foregroundColor(.secondary)
             } header: {
@@ -182,6 +235,13 @@ struct SettingsView: View {
         .formStyle(.grouped)
         .padding()
         .frame(width: 450)
+        .onAppear {
+            hasAccessibilityPermission = HotkeyManager.checkAccessibilityPermission()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            // Refresh permission status when app becomes active (user might have granted permission)
+            hasAccessibilityPermission = HotkeyManager.checkAccessibilityPermission()
+        }
     }
     
     private func selectDownloadFolder() {

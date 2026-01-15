@@ -19,11 +19,12 @@ struct AppMain {
 class AppDelegate: NSObject, NSApplicationDelegate {
     var overlayWindow: OverlayWindow?
     var statusItem: NSStatusItem?
-    var globalHotkeyMonitor: Any?
+    private var hotkeyObserver: Any?
     
     func applicationDidFinishLaunching(_ notification: Notification) {
         setupMenuBarIcon()
         setupGlobalHotkey()
+        setupHotkeyObserver()
         setupApplicationMenu()
         setupOverlayWindow()
     }
@@ -56,17 +57,31 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
     
     func setupGlobalHotkey() {
-        // Global hotkey ⌘⇧S - works even when app is not focused
-        globalHotkeyMonitor = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            // Check if hotkey is enabled in settings
-            guard SettingsManager.shared.globalHotkeyEnabled else { return }
-            
-            // ⌘⇧S
-            if event.modifierFlags.contains([.command, .shift]) && event.charactersIgnoringModifiers?.lowercased() == "s" {
-                DispatchQueue.main.async {
-                    self?.toggleOverlay()
-                }
+        updateHotkeyRegistration()
+    }
+    
+    private func setupHotkeyObserver() {
+        hotkeyObserver = NotificationCenter.default.addObserver(
+            forName: .hotkeySettingsChanged,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            self?.updateHotkeyRegistration()
+        }
+    }
+    
+    private func updateHotkeyRegistration() {
+        let settings = SettingsManager.shared
+        
+        if settings.globalHotkeyEnabled {
+            let success = HotkeyManager.shared.register(config: settings.hotkeyConfig) { [weak self] in
+                self?.toggleOverlay()
             }
+            if !success {
+                print("AppDelegate: Failed to register hotkey")
+            }
+        } else {
+            HotkeyManager.shared.unregister()
         }
     }
     
