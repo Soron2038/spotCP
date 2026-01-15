@@ -74,7 +74,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         
         let appMenu = NSMenu()
         appMenu.addItem(NSMenuItem(title: "Download…", action: #selector(downloadAction), keyEquivalent: "d"))
-        appMenu.addItem(NSMenuItem(title: "Upload…", action: nil, keyEquivalent: "u"))
+        appMenu.addItem(NSMenuItem(title: "Upload…", action: #selector(uploadAction), keyEquivalent: "u"))
         appMenu.addItem(NSMenuItem.separator())
         appMenu.addItem(NSMenuItem(title: "Beenden", action: #selector(quitApp), keyEquivalent: "q"))
         
@@ -84,6 +84,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     
     @objc func downloadAction() {
         overlayWindow?.promptAndDownloadSelected()
+    }
+    
+    @objc func uploadAction() {
+        overlayWindow?.promptAndUpload()
     }
     
     @objc func showOverlay() {
@@ -179,6 +183,11 @@ class OverlayWindow: NSPanel {
                         self.promptAndDownloadSelected()
                         return nil
                     }
+                    // ⌘U - upload
+                    if event.modifierFlags.contains(.command), let chars = event.charactersIgnoringModifiers?.lowercased(), chars == "u" {
+                        self.promptAndUpload()
+                        return nil
+                    }
                 }
             }
             
@@ -202,6 +211,21 @@ class OverlayWindow: NSPanel {
         if panel.runModal() == .OK, let url = panel.url {
             Task { @MainActor in
                 await self.appState.downloadSelected(toDirectory: url)
+            }
+        }
+    }
+    
+    @objc func promptAndUpload() {
+        guard appState.isConnected else { NSSound.beep(); return }
+        let panel = NSOpenPanel()
+        panel.message = "Dateien/Ordner für Upload wählen"
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = true
+        panel.prompt = "Hochladen"
+        if panel.runModal() == .OK {
+            Task { @MainActor in
+                await self.appState.upload(items: panel.urls)
             }
         }
     }

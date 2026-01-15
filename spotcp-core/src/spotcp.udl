@@ -23,6 +23,13 @@ interface SftpSession {
     [Throws=SftpError]
     void download_directory(string remote_path, string local_dir);
     
+    // Upload APIs
+    [Throws=SftpError]
+    void upload_file(string local_path, string remote_path);
+    
+    [Throws=SftpError]
+    void upload_directory(string local_dir, string remote_path);
+    
     string connection_string();
     boolean is_connected();
 };

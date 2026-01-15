@@ -219,6 +219,37 @@ class AppState: ObservableObject {
         }
     }
     
+    // MARK: - Upload items
+    func upload(items: [URL]) async {
+        guard let session = sftpSession else { return }
+        isLoading = true
+        defer { isLoading = false }
+        
+        for url in items {
+            let name = url.lastPathComponent
+            let remotePath = joinRemotePath(name: name)
+            if (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false {
+                do {
+                    try session.uploadDirectory(localDir: url.path, remotePath: remotePath)
+                } catch let err as SftpError {
+                    handleError(err)
+                } catch {
+                    errorMessage = "Upload fehlgeschlagen: \(error.localizedDescription)"
+                }
+            } else {
+                do {
+                    try session.uploadFile(localPath: url.path, remotePath: remotePath)
+                } catch let err as SftpError {
+                    handleError(err)
+                } catch {
+                    errorMessage = "Upload fehlgeschlagen: \(error.localizedDescription)"
+                }
+            }
+        }
+        // refresh directory to show new items
+        await loadDirectory(path: currentPath)
+    }
+    
     func navigateUp() async {
         guard currentPath != "/" else { return }
         
