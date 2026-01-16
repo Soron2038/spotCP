@@ -85,6 +85,7 @@
 				AA0000520000000000000001 /* Views */,
 				AA0000530000000000000001 /* Managers */,
 				AA0000540000000000000001 /* State */,
+				AA0000620000000000000001 /* Extensions */,
 				AA00002B0000000000000001 /* Generated */,
 				AA0000060000000000000001 /* Assets.xcassets */,
 				AA0000080000000000000001 /* spotCP.entitlements */,
@@ -166,9 +167,16 @@
 			isa = PBXGroup;
 			children = (
 				AA00002A0000000000000001 /* spotcp.swift */,
-				AA0000610000000000000001 /* SendableExtensions.swift */,
 			);
 			path = Generated;
+			sourceTree = "<group>";
+		};
+		AA0000620000000000000001 /* Extensions */ = {
+			isa = PBXGroup;
+			children = (
+				AA0000610000000000000001 /* SendableExtensions.swift */,
+			);
+			path = Extensions;
 			sourceTree = "<group>";
 		};
 		AA0000120000000000000001 /* Products */ = {
