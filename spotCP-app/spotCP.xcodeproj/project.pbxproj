@@ -28,6 +28,7 @@
 		AA00004A0000000000000001 /* BreadcrumbBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA00004B0000000000000001 /* BreadcrumbBar.swift */; };
 		AA00004C0000000000000001 /* FileInfoPopover.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA00004D0000000000000001 /* FileInfoPopover.swift */; };
 		AA00004E0000000000000001 /* ShortcutHintsFooter.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA00004F0000000000000001 /* ShortcutHintsFooter.swift */; };
+		AA0000600000000000000001 /* SendableExtensions.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000610000000000000001 /* SendableExtensions.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -54,6 +55,7 @@
 		AA00004B0000000000000001 /* BreadcrumbBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BreadcrumbBar.swift; sourceTree = "<group>"; };
 		AA00004D0000000000000001 /* FileInfoPopover.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileInfoPopover.swift; sourceTree = "<group>"; };
 		AA00004F0000000000000001 /* ShortcutHintsFooter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShortcutHintsFooter.swift; sourceTree = "<group>"; };
+		AA0000610000000000000001 /* SendableExtensions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SendableExtensions.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -164,6 +166,7 @@
 			isa = PBXGroup;
 			children = (
 				AA00002A0000000000000001 /* spotcp.swift */,
+				AA0000610000000000000001 /* SendableExtensions.swift */,
 			);
 			path = Generated;
 			sourceTree = "<group>";
@@ -265,6 +268,7 @@
 				AA00004A0000000000000001 /* BreadcrumbBar.swift in Sources */,
 				AA00004C0000000000000001 /* FileInfoPopover.swift in Sources */,
 				AA00004E0000000000000001 /* ShortcutHintsFooter.swift in Sources */,
+				AA0000600000000000000001 /* SendableExtensions.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

@@ -1,7 +1,8 @@
 import Foundation
 
 /// Represents an active file transfer
-class TransferState: ObservableObject, Identifiable {
+/// Thread-safe: Uses NSLock for cancel flag, @Published properties updated via MainActor
+final class TransferState: ObservableObject, Identifiable, @unchecked Sendable {
     let id = UUID()
     let operation: TransferOperation
     let label: String
@@ -56,7 +57,7 @@ class TransferState: ObservableObject, Identifiable {
     }
 }
 
-enum TransferOperation {
+enum TransferOperation: Sendable {
     case download
     case upload
     
@@ -77,7 +78,7 @@ enum TransferOperation {
 
 /// Bridge between Rust callback and Swift TransferState
 /// Can be called from any thread - handles thread safety internally
-class TransferProgressBridge: ProgressListener {
+final class TransferProgressBridge: ProgressListener, @unchecked Sendable {
     private let state: TransferState
     
     init(state: TransferState) {
