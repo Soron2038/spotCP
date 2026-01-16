@@ -20,6 +20,14 @@
 		AA0000320000000000000001 /* ConnectionHistoryManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000330000000000000001 /* ConnectionHistoryManager.swift */; };
 		AA0000340000000000000001 /* KeychainManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000350000000000000001 /* KeychainManager.swift */; };
 		AA0000360000000000000001 /* HotkeyManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000370000000000000001 /* HotkeyManager.swift */; };
+		AA0000400000000000000001 /* OverlayWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000410000000000000001 /* OverlayWindow.swift */; };
+		AA0000420000000000000001 /* OverlayContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000430000000000000001 /* OverlayContentView.swift */; };
+		AA0000440000000000000001 /* PasswordEntryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000450000000000000001 /* PasswordEntryView.swift */; };
+		AA0000460000000000000001 /* VisualEffectBackground.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000470000000000000001 /* VisualEffectBackground.swift */; };
+		AA0000480000000000000001 /* FileRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000490000000000000001 /* FileRow.swift */; };
+		AA00004A0000000000000001 /* BreadcrumbBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA00004B0000000000000001 /* BreadcrumbBar.swift */; };
+		AA00004C0000000000000001 /* FileInfoPopover.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA00004D0000000000000001 /* FileInfoPopover.swift */; };
+		AA00004E0000000000000001 /* ShortcutHintsFooter.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA00004F0000000000000001 /* ShortcutHintsFooter.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -38,6 +46,14 @@
 		AA0000330000000000000001 /* ConnectionHistoryManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectionHistoryManager.swift; sourceTree = "<group>"; };
 		AA0000350000000000000001 /* KeychainManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainManager.swift; sourceTree = "<group>"; };
 		AA0000370000000000000001 /* HotkeyManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HotkeyManager.swift; sourceTree = "<group>"; };
+		AA0000410000000000000001 /* OverlayWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OverlayWindow.swift; sourceTree = "<group>"; };
+		AA0000430000000000000001 /* OverlayContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OverlayContentView.swift; sourceTree = "<group>"; };
+		AA0000450000000000000001 /* PasswordEntryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PasswordEntryView.swift; sourceTree = "<group>"; };
+		AA0000470000000000000001 /* VisualEffectBackground.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VisualEffectBackground.swift; sourceTree = "<group>"; };
+		AA0000490000000000000001 /* FileRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileRow.swift; sourceTree = "<group>"; };
+		AA00004B0000000000000001 /* BreadcrumbBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BreadcrumbBar.swift; sourceTree = "<group>"; };
+		AA00004D0000000000000001 /* FileInfoPopover.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileInfoPopover.swift; sourceTree = "<group>"; };
+		AA00004F0000000000000001 /* ShortcutHintsFooter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShortcutHintsFooter.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -62,22 +78,86 @@
 		AA0000110000000000000001 /* spotCP */ = {
 			isa = PBXGroup;
 			children = (
-				AA0000020000000000000001 /* spotCPApp.swift */,
-				AA0000040000000000000001 /* ContentView.swift */,
-				AA0000240000000000000001 /* AppState.swift */,
-				AA0000260000000000000001 /* ConnectionBar.swift */,
-				AA0000280000000000000001 /* FileBrowser.swift */,
-				AA00002D0000000000000001 /* TransferState.swift */,
-				AA00002F0000000000000001 /* TransferProgressView.swift */,
-				AA0000310000000000000001 /* SettingsView.swift */,
-				AA0000330000000000000001 /* ConnectionHistoryManager.swift */,
-				AA0000350000000000000001 /* KeychainManager.swift */,
-				AA0000370000000000000001 /* HotkeyManager.swift */,
+				AA0000500000000000000001 /* App */,
+				AA0000510000000000000001 /* Windows */,
+				AA0000520000000000000001 /* Views */,
+				AA0000530000000000000001 /* Managers */,
+				AA0000540000000000000001 /* State */,
 				AA00002B0000000000000001 /* Generated */,
 				AA0000060000000000000001 /* Assets.xcassets */,
 				AA0000080000000000000001 /* spotCP.entitlements */,
 			);
 			path = spotCP;
+			sourceTree = "<group>";
+		};
+		AA0000500000000000000001 /* App */ = {
+			isa = PBXGroup;
+			children = (
+				AA0000020000000000000001 /* spotCPApp.swift */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
+		AA0000510000000000000001 /* Windows */ = {
+			isa = PBXGroup;
+			children = (
+				AA0000410000000000000001 /* OverlayWindow.swift */,
+			);
+			path = Windows;
+			sourceTree = "<group>";
+		};
+		AA0000520000000000000001 /* Views */ = {
+			isa = PBXGroup;
+			children = (
+				AA0000040000000000000001 /* ContentView.swift */,
+				AA0000430000000000000001 /* OverlayContentView.swift */,
+				AA0000260000000000000001 /* ConnectionBar.swift */,
+				AA0000310000000000000001 /* SettingsView.swift */,
+				AA0000550000000000000001 /* FileBrowser */,
+				AA0000560000000000000001 /* Components */,
+			);
+			path = Views;
+			sourceTree = "<group>";
+		};
+		AA0000550000000000000001 /* FileBrowser */ = {
+			isa = PBXGroup;
+			children = (
+				AA0000280000000000000001 /* FileBrowser.swift */,
+				AA0000490000000000000001 /* FileRow.swift */,
+				AA00004B0000000000000001 /* BreadcrumbBar.swift */,
+				AA00004D0000000000000001 /* FileInfoPopover.swift */,
+				AA00004F0000000000000001 /* ShortcutHintsFooter.swift */,
+			);
+			path = FileBrowser;
+			sourceTree = "<group>";
+		};
+		AA0000560000000000000001 /* Components */ = {
+			isa = PBXGroup;
+			children = (
+				AA0000450000000000000001 /* PasswordEntryView.swift */,
+				AA0000470000000000000001 /* VisualEffectBackground.swift */,
+				AA00002F0000000000000001 /* TransferProgressView.swift */,
+			);
+			path = Components;
+			sourceTree = "<group>";
+		};
+		AA0000530000000000000001 /* Managers */ = {
+			isa = PBXGroup;
+			children = (
+				AA0000330000000000000001 /* ConnectionHistoryManager.swift */,
+				AA0000350000000000000001 /* KeychainManager.swift */,
+				AA0000370000000000000001 /* HotkeyManager.swift */,
+			);
+			path = Managers;
+			sourceTree = "<group>";
+		};
+		AA0000540000000000000001 /* State */ = {
+			isa = PBXGroup;
+			children = (
+				AA0000240000000000000001 /* AppState.swift */,
+				AA00002D0000000000000001 /* TransferState.swift */,
+			);
+			path = State;
 			sourceTree = "<group>";
 		};
 		AA00002B0000000000000001 /* Generated */ = {
@@ -177,6 +257,14 @@
 				AA0000320000000000000001 /* ConnectionHistoryManager.swift in Sources */,
 				AA0000340000000000000001 /* KeychainManager.swift in Sources */,
 				AA0000360000000000000001 /* HotkeyManager.swift in Sources */,
+				AA0000400000000000000001 /* OverlayWindow.swift in Sources */,
+				AA0000420000000000000001 /* OverlayContentView.swift in Sources */,
+				AA0000440000000000000001 /* PasswordEntryView.swift in Sources */,
+				AA0000460000000000000001 /* VisualEffectBackground.swift in Sources */,
+				AA0000480000000000000001 /* FileRow.swift in Sources */,
+				AA00004A0000000000000001 /* BreadcrumbBar.swift in Sources */,
+				AA00004C0000000000000001 /* FileInfoPopover.swift in Sources */,
+				AA00004E0000000000000001 /* ShortcutHintsFooter.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
