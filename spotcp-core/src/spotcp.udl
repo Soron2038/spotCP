@@ -5,6 +5,10 @@ namespace spotcp {
     [Throws=SftpError]
     SftpSession connect_with_password(string connection_string, string password);
     
+    /// Connect using a specific SSH key with passphrase
+    [Throws=SftpError]
+    SftpSession connect_with_key_passphrase(string connection_string, string key_path, string passphrase);
+    
     sequence<KeyInfo> discover_ssh_keys();
     
     /// Checks if key-based auth is possible for a connection
@@ -69,6 +73,7 @@ dictionary RemoteEntry {
 dictionary KeyInfo {
     string path;
     string key_type;
+    boolean is_encrypted;
 };
 
 enum EntryType {
@@ -86,4 +91,5 @@ enum SftpError {
     "IoError",
     "InvalidPath",
     "Cancelled",
+    "KeyPassphraseRequired",
 };

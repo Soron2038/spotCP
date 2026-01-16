@@ -6,7 +6,7 @@ pub use types::{EntryType, KeyInfo, RemoteEntry, SftpError, SftpSession};
 
 // Re-export the public API functions
 pub use auth::discover_ssh_keys;
-pub use sftp_client::{connect, connect_with_password, can_auth_with_key};
+pub use sftp_client::{connect, connect_with_password, connect_with_key_passphrase, can_auth_with_key};
 
 /// Progress callback invoked from Rust during transfers
 pub trait ProgressListener: Send + Sync {

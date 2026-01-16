@@ -1,4 +1,4 @@
-use crate::auth::try_ssh_key_auth;
+use crate::auth::{try_ssh_key_auth, try_ssh_key_auth_with_passphrase};
 use crate::types::{EntryType, InnerSession, RemoteEntry, SftpError, SftpSession};
 use std::io::Read;
 use std::net::TcpStream;
@@ -23,8 +23,8 @@ pub fn connect(connection_string: String) -> Result<std::sync::Arc<SftpSession>,
         .map_err(|e| SftpError::ConnectionFailed(format!("SSH-Handshake fehlgeschlagen: {}", e)))?;
     
     // Try SSH key authentication
-    let authenticated = try_ssh_key_auth(&session, &username)
-        .map_err(|e| SftpError::AuthenticationFailed(format!("SSH-Schlüssel-Auth fehlgeschlagen: {}", e)))?;
+    // This may return KeyPassphraseRequired if an encrypted key is found
+    let authenticated = try_ssh_key_auth(&session, &username)?;
     
     if !authenticated {
         return Err(SftpError::AuthenticationFailed(
@@ -71,6 +71,51 @@ pub fn connect_with_password(connection_string: String, password: String) -> Res
     if !session.authenticated() {
         return Err(SftpError::AuthenticationFailed(
             "Falsches Passwort oder Benutzername.".to_string()
+        ));
+    }
+    
+    // Open SFTP channel
+    let sftp = session.sftp()
+        .map_err(|e| SftpError::ConnectionFailed(format!("SFTP-Kanal konnte nicht geöffnet werden: {}", e)))?;
+    
+    let inner = InnerSession {
+        session,
+        sftp,
+    };
+    
+    Ok(std::sync::Arc::new(SftpSession {
+        connection_string: connection_string.clone(),
+        is_connected: true,
+        inner: Arc::new(Mutex::new(Some(inner))),
+    }))
+}
+
+/// Connects to an SFTP server using a specific SSH key with passphrase
+pub fn connect_with_key_passphrase(
+    connection_string: String,
+    key_path: String,
+    passphrase: String,
+) -> Result<std::sync::Arc<SftpSession>, SftpError> {
+    let (username, host, port) = parse_connection_string(&connection_string)?;
+    
+    // Establish TCP connection
+    let tcp = TcpStream::connect(format!("{}:{}", host, port))
+        .map_err(|e| SftpError::ConnectionFailed(format!("Verbindung zu {}:{} fehlgeschlagen: {}", host, port, e)))?;
+    
+    // Create SSH session
+    let mut session = ssh2::Session::new()
+        .map_err(|e| SftpError::ConnectionFailed(format!("SSH-Session konnte nicht erstellt werden: {}", e)))?;
+    
+    session.set_tcp_stream(tcp);
+    session.handshake()
+        .map_err(|e| SftpError::ConnectionFailed(format!("SSH-Handshake fehlgeschlagen: {}", e)))?;
+    
+    // Authenticate with SSH key + passphrase
+    let authenticated = try_ssh_key_auth_with_passphrase(&session, &username, &key_path, &passphrase)?;
+    
+    if !authenticated {
+        return Err(SftpError::AuthenticationFailed(
+            "Schlüssel-Authentifizierung fehlgeschlagen.".to_string()
         ));
     }
     

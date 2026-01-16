@@ -16,8 +16,28 @@ struct OverlayContentView: View {
             // Connection Bar
             ConnectionBar(appState: appState)
             
+            // Key Passphrase Entry (shown when encrypted key detected)
+            if appState.needsKeyPassphrase {
+                Divider()
+                    .opacity(0.3)
+                
+                PassphraseEntryView(
+                    passphrase: $appState.keyPassphrase,
+                    saveToKeychain: $appState.savePassphraseToKeychain,
+                    keyPath: appState.encryptedKeyPath,
+                    onSubmit: {
+                        Task {
+                            await appState.connectWithKeyPassphrase()
+                        }
+                    },
+                    onCancel: {
+                        appState.cancelPassphraseEntry()
+                    }
+                )
+            }
+            
             // Password Entry (shown when key auth fails)
-            if appState.needsPassword {
+            if appState.needsPassword && !appState.needsKeyPassphrase {
                 Divider()
                     .opacity(0.3)
                 
@@ -76,6 +96,9 @@ struct OverlayContentView: View {
         .onChange(of: appState.needsPassword) { _ in
             updateWindowHeight()
         }
+        .onChange(of: appState.needsKeyPassphrase) { _ in
+            updateWindowHeight()
+        }
         .onChange(of: appState.activeTransfers.count) { _ in
             updateWindowHeight()
         }
@@ -91,6 +114,8 @@ struct OverlayContentView: View {
             if activeCount > 0 {
                 newHeight += CGFloat(activeCount) * 60
             }
+        } else if appState.needsKeyPassphrase {
+            newHeight = 180 // Passphrase entry dialog
         } else if appState.needsPassword {
             newHeight = 140 // Extra space for keychain checkbox
         }

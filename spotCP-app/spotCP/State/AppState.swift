@@ -19,6 +19,12 @@ class AppState: ObservableObject {
     @Published var password: String = ""
     @Published var savePasswordToKeychain: Bool = false
     
+    // Key passphrase authentication
+    @Published var needsKeyPassphrase: Bool = false
+    @Published var keyPassphrase: String = ""
+    @Published var encryptedKeyPath: String = ""
+    @Published var savePassphraseToKeychain: Bool = false
+    
     // Active transfers
     @Published var activeTransfers: [TransferState] = []
     
@@ -61,8 +67,22 @@ class AppState: ObservableObject {
             // Load initial directory
             await loadDirectory(path: currentPath)
         } catch let error as SftpError {
+            // Check if encrypted key needs passphrase
+            if case .KeyPassphraseRequired(let keyPath) = error {
+                // Check if we have a saved passphrase in Keychain
+                let keychainKey = "passphrase:\(keyPath)"
+                if let savedPassphrase = KeychainManager.shared.getPassword(for: keychainKey) {
+                    keyPassphrase = savedPassphrase
+                    encryptedKeyPath = keyPath
+                    await connectWithKeyPassphrase()
+                    return
+                }
+                encryptedKeyPath = keyPath
+                needsKeyPassphrase = true
+                errorMessage = nil
+            }
             // Check if auth failed - need password
-            if case .AuthenticationFailed = error {
+            else if case .AuthenticationFailed = error {
                 // Check if we have a saved password in Keychain
                 if let savedPassword = KeychainManager.shared.getPassword(for: connectionString) {
                     password = savedPassword
@@ -134,6 +154,72 @@ class AppState: ObservableObject {
         needsPassword = false
         password = ""
         connectionString = ""
+    }
+    
+    func connectWithKeyPassphrase() async {
+        guard !connectionString.isEmpty else {
+            errorMessage = "Bitte Verbindungsstring eingeben"
+            return
+        }
+        
+        guard !keyPassphrase.isEmpty else {
+            errorMessage = "Bitte Passphrase eingeben"
+            return
+        }
+        
+        guard !encryptedKeyPath.isEmpty else {
+            errorMessage = "Kein Schlüssel ausgewählt"
+            return
+        }
+        
+        isLoading = true
+        errorMessage = nil
+        
+        let passphraseToSave = keyPassphrase
+        let keyPath = encryptedKeyPath
+        
+        do {
+            sftpSession = try spotCP.connectWithKeyPassphrase(
+                connectionString: connectionString,
+                keyPath: keyPath,
+                passphrase: keyPassphrase
+            )
+            isConnected = true
+            needsKeyPassphrase = false
+            currentPath = "/"
+            
+            // Save to connection history
+            ConnectionHistoryManager.shared.saveConnection(connectionString)
+            
+            // Save passphrase to Keychain if requested
+            if savePassphraseToKeychain {
+                let keychainKey = "passphrase:\(keyPath)"
+                _ = KeychainManager.shared.savePassword(passphraseToSave, for: keychainKey)
+                savePassphraseToKeychain = false
+            }
+            
+            keyPassphrase = "" // Clear passphrase from memory
+            encryptedKeyPath = ""
+            
+            // Load initial directory
+            await loadDirectory(path: currentPath)
+        } catch let error as SftpError {
+            handleError(error)
+            isConnected = false
+        } catch {
+            setError("Verbindungsfehler: \(error.localizedDescription)")
+            isConnected = false
+        }
+        
+        isLoading = false
+    }
+    
+    func cancelPassphraseEntry() {
+        needsKeyPassphrase = false
+        keyPassphrase = ""
+        encryptedKeyPath = ""
+        // Fall back to password auth
+        needsPassword = true
     }
     
     func disconnect() {
@@ -554,6 +640,9 @@ class AppState: ObservableObject {
             setError("I/O Fehler: \(message)")
         case .InvalidPath(let message):
             setError("Ungültiger Pfad: \(message)")
+        case .KeyPassphraseRequired(let message):
+            // This should trigger passphrase dialog, but handle as error if reached here
+            setError("Passphrase erforderlich: \(message)")
         case .Cancelled:
             // Don't show error or shake for user-initiated cancellation
             break

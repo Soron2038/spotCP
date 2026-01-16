@@ -27,6 +27,7 @@ pub struct RemoteEntry {
 pub struct KeyInfo {
     pub path: String,
     pub key_type: String,
+    pub is_encrypted: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -58,6 +59,9 @@ pub enum SftpError {
     
     #[error("Cancelled: {0}")]
     Cancelled(String),
+    
+    #[error("Key passphrase required: {0}")]
+    KeyPassphraseRequired(String),
 }
 
 impl From<std::io::Error> for SftpError {
